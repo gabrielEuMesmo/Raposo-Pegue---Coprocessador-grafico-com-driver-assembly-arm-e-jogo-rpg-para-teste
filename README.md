@@ -12,9 +12,7 @@ O sistema funciona em três camadas: o jogo em C (regras, entrada e câmera), o 
 
 # O Jogo e o Produto Final
 
-O jogo desenvolvido é uma aventura de masmorra. O jogador controla um personagem que explora cinco áreas ligadas entre si (um _lobby_, três mapas e uma sala final), enfrenta aranhas, abre baús, coleta itens e destrava portões.
-
-As áreas do jogo são chamadas de Lobby, Mapa 1 , Mapa 2 , Mapa 3 e a Sala Final .
+O jogo desenvolvido é um RPG de exploração, no qual o jogador controla um personagem que explora cinco áreas ligadas entre si (um _lobby_, três mapas e uma sala final), enfrenta inimigos (aranhas no Lobby e no Mapa 1, abóboras no Mapa 2 e esqueletos no Mapa 3), abre baús, coleta itens e destrava portões.
 
 ## História e objetivo
 
@@ -27,7 +25,7 @@ O objetivo do jogador é chegar à Sala Final. Para isso, é preciso abrir os qu
 | Cima | Com a chave, dropada por uma aranha sorteada do Lobby | Mapa 1 |
 | Esquerda | Com o diamante, dropado por uma aranha sorteada do Mapa 1. Ao abrir, o jogador ganha o cajado | Mapa 2 |
 | Direita | Com um tiro do cajado aprimorado. O cajado vira aprimorado ao eliminar todas as abóboras do Mapa 2 | Mapa 3 |
-| Baixo | Ao coletar 3 moedas, dropadas por 3 esqueletos sorteadas do Mapa 3 | Sala Final |
+| Baixo | Ao coletar 3 moedas, dropadas por 3 esqueletos sorteados do Mapa 3 | Sala Final |
 
 ## Como uma partida funciona
 
@@ -35,8 +33,17 @@ O objetivo do jogador é chegar à Sala Final. Para isso, é preciso abrir os qu
 - Mira e ataque: o mouse move uma mira na tela. O botão esquerdo ataca na direção da mira: golpe corpo a corpo ou, com o cajado equipado, um projétil mágico (até 8 ao mesmo tempo, cada um dura 45 quadros).
 - Troca de arma: `J` equipa a espada e `K` equipa o cajado, quando já foram conquistados.
 - Baús: existem no Mapa 1 e no Mapa 2. Ao encostar em um baú, o botão direito do mouse o abre. Um dos baús do Mapa 1 dá a espada; os demais dão +1 vida (máximo de 6), e cada abertura dispara uma animação 3D (espada ou coração girando).
-- Vidas: o jogador começa com 3. Encostar em uma aranha tira 1 vida e dá 45 quadros de invulnerabilidade (o _sprite_ pisca). Com 0 vidas, o menu de morte do personagem aparece, mostrando a pontuação final e duas opções: menu principal e sair do jogo.
+- Vidas: o jogador começa com 3. Encostar em um inimigo tira 1 vida e dá 45 quadros de invulnerabilidade (o _sprite_ pisca). Com 0 vidas, o menu de morte do personagem aparece, mostrando a pontuação final e duas opções: menu inicial e sair do jogo.
 - Eliminação de inimigos: cada inimigo tem pontos de vida e perde vida a cada acerto. Ao chegar a zero ele some, dá pontos e pode soltar o item que carregava.
+
+## Telas do jogo
+
+Além da partida, o jogo tem quatro telas, que são desenhadas com os motores do coprocessador: _tilemap_ para o fundo e as caixas com o texto, _sprites_ para o texto e polígonos para as setas. Nos menus, W e S movem a seta amarela e Espaço ou J confirmam. 
+
+- Menu inicial: mostra o título "RAPOSO, PEGUE" e as opções JOGAR e SAIR. Aparece ao abrir o programa, depois de qualquer fim de partida e quando o jogador escolhe MENU INICIAL na pausa;
+- Pausa: abre com P ou Esc durante a partida e mostra as opções VOLTAR AO JOGO e MENU INICIAL. Voltar ao jogo continua exatamente de onde parou. Escolher MENU INICIAL descarta a partida atual: depois do menu inicial, o jogo recomeça do Lobby com todo o estado zerado;
+- Derrota: aparece quando as vidas chegam a zero. Mostra "VOCE MORREU", a pontuação final e as opções MENU INICIAL e SAIR;
+- Vitória: aparece quando o jogador avança na Sala Final (posição vertical a partir de 104 pixels). Mostra "VOCE VENCEU", "O DESAFIO PODE DESCANSAR AGORA" e a pontuação. Não tem opções: depois de cerca de 4 segundos, o jogo volta ao menu inicial.
 
 ## Pontuação
 
@@ -64,16 +71,30 @@ A dificuldade não aumenta dinamicamente (ou seja, não há ondas nem velocidade
 | Mapa | Tamanho (linhas × colunas) | Inimigos | Vida de cada aranha | Observações |
 |:--------------:|:----:|:----:|:----:|:------|
 | Lobby  | 30×120 | 6 | 2 | Uma aranha carrega a chave |
-| Mapa 1  | 40×50 | 6 | 3 | Uma araha carrega o diamante; 2 baús (espada e vida) |
+| Mapa 1  | 40×50 | 6 | 3 | Uma aranha carrega o diamante; 2 baús (espada e vida) |
 | Mapa 2 | 40×50 | 6 | 2 | 2 baús de vida; limpar o mapa aprimora o cajado e abre a grade de saída |
 | Mapa 3  | 60×80 | 14 | 3 | 3 esqueletos carregam moedas; mapa maior |
 | Sala Final  | 30×40 | 0 | — | Sem inimigos |
 
-Outros números que influenciam a dificuldade:
+Existem três aparências de inimigo, todas com o mesmo comportamento: aranhas no Lobby e no Mapa 1 (com _sprites_ diferentes em cada um), abóboras no Mapa 2 e esqueletos no Mapa 3. No código, todos são representados pela mesma estrutura `Aranha`. O que muda de um mapa para outro é o _sprite_ desenhado, a vida inicial e o item que carregam. 
 
-- A espada dá dano 3 no Lobby e no Mapa 1, e dano 1 nos demais mapas. Sem a espada, o golpe dá dano 1;
-- O cajado comum dá dano 1; o aprimorado dá dano 3;
-- Os inimigos perseguem o jogador quando ele está a menos de 140 pixels, andam de forma aleatória fora disso e deixam de "ver" o personagem principal caso existam blocos entre eles.
+- A cada 25 a 49 quadros, cada inimigo reavalia a direção. Se o jogador está a menos de 140 pixels, ele anda na direção do jogador (1 pixel por quadro em cada eixo). Fora disso, escolhe uma direção aleatória. Não há checagem de linha de visada nem busca de caminho: um inimigo pode tentar perseguir o jogador através de uma parede e, ao bater em um _tile_ sólido, inverte a direção naquele eixo. Cada acerto deixa o inimigo parado (_stun_) por 14 quadros (golpe) ou 10 quadros (magia). 
+---
+
+## Requisitos do Projeto
+
+### Requisitos funcionais
+
+- Telas de abertura, pausa e fim de jogo foram implementados no projeto, que possui menu inicial, menu de pausa, tela de derrota e tela de vitória (ver "Telas do jogo");
+- Controle por dispositivos de entrada foi devidamente implementando através do uso das teclas (W A S D, J, K, P e Esc) para movimentação do personagem e dinâmica do menu, e do mouse (mira, ataque e abertura de baús);
+- Pontuação visível foi atendido através do texto "P" seguido do valor aparece no canto superior esquerdo durante todo o jogo. As regras de pontuação estão na tabela da seção "Pontuação";
+- Envio gráfico exclusivamente pelo _driver_ foi atendido, pois o código em C nunca escreve _pixels_ diretamente, visto que o fundo, _sprites_ e polígonos são controlados apenas pelas funções `enviar_*` de `driver.h`. Já as imagens PNG são lidas pela biblioteca `stb_image` só para converter cada _pixel_ para RGB332 e gravá-lo nas RAMs do coprocessador com `enviar_escrita_mem`.
+
+### Requisitos não funcionais
+
+- Execução no processador ARM com Linux foi atendido, o jogo é compilado com `gcc` na própria placa DE1-SoC e executado com `sudo`, pois o _driver_ abre `/dev/mem`;
+- Taxa mínima de 30 quadros por segundo foi atendido, já que o laço principal tem como alvo 60 quadros por segundo, medindo o tempo gasto em cada quadro e dorme o restante dos 16,67 ms com `nanosleep`. O FPS medido em jogo é, em média, 59 FPS;
+- Latência abaixo de 100 ms: A entrada é capturada em uma _thread_ própria, sem bloquear o laço do jogo, e o estado dos controles é lido uma vez por quadro (até 16,7 ms de espera). O resultado vai ao coprocessador no mesmo quadro e depende ainda do _framebuffer_ duplo e da varredura VGA (até mais um quadro cada) e, por essa construção, a latência fica da ordem de 2 a 3 quadros (33 a 50 ms), abaixo do limite de 100 ms. No entanto, esse valor é uma estimativa.
 ---
 #  Manual do Sistema
 
@@ -353,7 +374,7 @@ Abaixo estão descritos ambos os limites (o limite da palavra/campo no `driver.S
 
 7. `void enviar_sprite_config(uint32_t camada, uint32_t visivel, uint32_t flipx, uint32_t flipy)` *(Opcode `011`)*
    - `camada`: 6 bits (`0–63`) no `bfi` e na OAM.
-   - `visivel`, `flipx`, ´flipy`: 1 bit (`0` ou `1`) cada; valores acima de `1` têm apenas o bit 0 capturado pelo `bfi`.
+   - `visivel`, `flipx`, `flipy`: 1 bit (`0` ou `1`) cada; valores acima de `1` têm apenas o bit 0 capturado pelo `bfi`.
 
 8. `void enviar_pol_info(uint32_t camada, uint32_t vertice, uint32_t x, uint32_t y)` *(Opcode `100`)*
    - `camada`:
@@ -374,7 +395,7 @@ Abaixo estão descritos ambos os limites (o limite da palavra/campo no `driver.S
    - `trapezio`: 1 bit (`0` ou `1`): `0` = triângulo (3 arestas), `1` = quadrilátero/trapézio (4 arestas).
    - `cor`:
      - *Limite do campo (`bfi` / ISA):* 8 bits (`0–255` / `0x00–0xFF`).
-     - *Limite efetivo visível:* `1–255` (`0x01–0xFF`), pois tanto `motorPol` (`pixel[u] != 8'h00`) quanto `motorVideoTop` (`pol_pixel > 0`) utilizam 0x00` como transparente — configurar `cor = 0` torna o polígono invisível mesmo com `visivel = 1`.
+     - *Limite efetivo visível:* `1–255` (`0x01–0xFF`), pois tanto `motorPol` (`pixel[u] != 8'h00`) quanto `motorVideoTop` (`pol_pixel > 0`) utilizam `0x00` como transparente — configurar `cor = 0` torna o polígono invisível mesmo com `visivel = 1`.
 
 10. `void enviar_bg_info(uint32_t funcao, uint32_t roll, uint32_t x, uint32_t y, uint32_t cor)` *(Opcode `110`)*
     - `funcao`: 1 bit (`0` ou `1`): `0` grava `cor` (índice do *tile*) no `tileMap`; `1` executa deslocamento (*scroll*) segundo `roll`.
@@ -392,30 +413,48 @@ Abaixo estão descritos ambos os limites (o limite da palavra/campo no `driver.S
    
 #  Aplicação C
 
-A aplicação em C é o jogo. Ela roda em um único processo com duas _threads_: a _thread_ de entrada, que captura teclado e mouse, e a _thread_ principal, que executa o laço do jogo a ~60 quadros por segundo.
+A aplicação em C é o jogo que roda em um único processo com duas _threads_: a _thread_ de entrada, que captura teclado e mouse, e a _thread_ principal, que executa o laço do jogo a ~60 quadros por segundo.
 
-Fluxo de um quadro (`jogo.c`):
+Fluxo do programa (`jogo.c`):
 
 ```
+inicializa o hardware, a entrada e mostra o menu inicial (JOGAR ou SAIR)
+reinicia o jogo (Lobby)
 enquanto (1):
     snap = entrada_ler()              // foto dos controles
     se snap.sair: sai do laço
-    atualizar_frame_jogo(ctx, snap)   // movimento + câmera + tiles -> ataque -> projéteis
-                                      // -> baús e itens -> aranhas -> portões/transições
-    renderizar_frame_jogo(ctx)        // sprites (golpe, projéteis, baús, itens, aranhas,
+    se snap.clicks_p > 0:             // P ou Esc
+        abre o menu de pausa (voltar | menu inicial + reinício | sair)
+        continua no próximo quadro
+    atualizar_frame_jogo(ctx, in, snap)   // movimento + câmera + tiles -> ataque -> projéteis
+                                          // -> baús e itens -> aranhas -> portões/transições
+    renderizar_frame_jogo(ctx)        // sprites (golpe, projéteis, baús, itens, inimigos,
                                       // jogador, mira, vidas, pontuação)
+    se ctx.motivo_fim != FIM_NENHUM:  // derrota ou vitória
+        menu final -> menu inicial -> reinício
+        continua no próximo quadro
     calcula/imprime o FPS
     dorme o que sobrar dos 16,67 ms   // ~60 quadros por segundo
 ```
 
-Fluxo de dados até o _driver_:
+Estados do programa:
 
+```mermaid
+stateDiagram-v2
+    [*] --> MenuInicial
+    MenuInicial --> Jogando: JOGAR
+    MenuInicial --> [*]: SAIR
+    Jogando --> Pausa: P ou Esc
+    Pausa --> Jogando: VOLTAR AO JOGO ou P ou Esc
+    Pausa --> MenuInicial: MENU INICIAL (descarta a partida)
+    Jogando --> Derrota: vidas igual a 0
+    Jogando --> Vitoria: avanca na Sala Final
+    Derrota --> MenuInicial: MENU INICIAL
+    Derrota --> [*]: SAIR
+    Vitoria --> MenuInicial: apos cerca de 4 s
+    Jogando --> [*]: Ctrl+C
 ```
- teclado/mouse ──► thread de entrada ──► Entrada (mutex) ──► Snapshot ──► atualizar_frame_jogo ──► ContextoJogo
-                                                                                                         │
-                       enviar_sprite_info / enviar_sprite_config / enviar_bg_info / enviar_pol_*  ◄──────┘
-                                                (renderizar_frame_jogo, atualizar_viewport_hardware, animações 3D)
-```
+
 As animações 3D (`animar_espada_3d_rapida` e `animar_coracao_3d`) são bloqueantes. O laço do jogo fica parado por cerca de 1 s (65 e 75 quadros de ~16 ms) enquanto os polígonos giram; depois, `entrada_ler()` descarta o que foi digitado nesse intervalo.
 
 Nomes dos mapas. No `enum MapaID`, os nomes estão "trocados" em relação aos arquivos: `MAPA_FASE3` carrega `fase2.csv` e `MAPA_FASE2` carrega `fase3.csv`. Neste documento, usamos o nome do arquivo (Mapa 1, 2 e 3).
@@ -437,23 +476,26 @@ Nesta seção, serão descritos os módulos da aplicação em C criados na fase 
 | `driver.h` / `driver.S` | Interface C e implementação em _Assembly_ do _driver_ |
 | `hps_0.h` | Gerado pelo Quartus: endereços base dos PIOs (usado pelo `driver.S`) |
 | `stb_image.h` | Biblioteca de terceiros para ler PNG |
+|`menu.h`| menu inicial (JOGAR e SAIR)|
+|`menu_pause.h`| menu de pausa (VOLTAR AO JOGO e MENU INICIAL)|
+| `menu_final.h`| telas de derrota e de vitória|
 
-A hierarquia de _includes_ é `jogo.c` → `entrada.h`, `mapa.h` → `graficos.h` → `driver.h`, e `entidades.h` usa todos. As funções são `static` dentro dos `.h`, ou seja, o jogo é compilado como uma única unidade (`jogo.c` + `driver.S`).
+Hierarquia de _includes_: `jogo.c` inclui `jogo_tipos.h`, `entrada.h`, `mapa.h`, `graficos.h`, `entidades.h`, `menu.h`, `menu_final.h` e `menu_pause.h`. O `mapa.h` inclui `jogo_tipos.h` e `graficos.h`. O `graficos.h` inclui `driver.h` e `stb_image.h` (com `STB_IMAGE_IMPLEMENTATION`, de modo que a biblioteca é compilada junto com o jogo). O `entidades.h` usa `jogo_tipos.h`, `entrada.h`, `mapa.h` e `graficos.h`. Os três arquivos de menu usam `entrada.h`, `mapa.h` e `graficos.h`, e o `menu_final.h` também usa `entidades.h` (por causa de `FIM_MORTE` e `FIM_VITORIA`). As funções são `static` dentro dos `.h`, ou seja, o jogo é compilado como uma única unidade (`jogo.c` + `driver.S`).
 
 ### `jogo.c` e `jogo_tipos.h`
 
-O `jogo.c` executa, em ordem: `inicializar_hardware_graficos()`, `entrada_iniciar()`, `reiniciar_jogo()` e o laço principal. No encerramento, chama `limpar_sprites_dinamicos()`, `entrada_parar()` e `encerrar_hardware_graficos()`.
+O `jogo.c` executa, em ordem: `inicializar_hardware_graficos()`, `enviar_toggle_layer(0)` (sprites na frente dos polígonos), `entrada_iniciar()`, `executar_menu()` (menu inicial), `reiniciar_jogo()` e o laço principal. Dentro do laço, ele trata o menu de pausa (tecla P ou Esc) e, quando `ctx.motivo_fim` indica derrota ou vitória, abre o menu final e volta ao menu inicial. No encerramento, chama `limpar_sprites_dinamicos()`, `entrada_parar()` e `encerrar_hardware_graficos()`, que esconde _sprites_ e polígonos, pinta a tela de azul e libera o mapeamento da ponte.
 
 O `jogo_tipos.h` define as estruturas que guardam o estado do jogo:
 
 | Estrutura | O que guarda |
 |:--------------:|:------|
 | `Jogador` | Posição, vidas, invulnerabilidade, _flags_ de inventário (`tem_chave`, `tem_espada`, `tem_diamante`, `tem_cajado`, `cajado_aprimorado`, `moedas_coletadas`), _flags_ dos portões e estado de animação |
-| `Aranha` | Posição, `hp`, tipo visual, direção, temporizador da IA, _stun_ e item que dropa |
+| `Aranha` | Usada para todos os inimigos (aranhas, abóboras e esqueletos). Guarda: Posição, `hp`, tipo visual, direção, temporizador da IA, _stun_ e item que dropa |
 | `Bau` | Posição, se está aberto e o conteúdo (`BAU_ESPADA` ou `BAU_VIDA`) |
 | `ItemDrop` | Posição e tipo (`ITEM_CHAVE`, `ITEM_DIAMANTE`, `ITEM_MOEDA`) |
 | `Projetil` | Posição e velocidade em _subpixels_ (16 = 1 pixel), se é aprimorado e contador de vida |
-| `EstadoMapa` | `rows`, `cols`, a matriz `tiles[64][128]` com os ids dos _tiles_, até 10 aranhas, 4 baús e 6 itens |
+| `EstadoMapa` | `rows`, `cols`, a matriz `tiles[64][128]` com os ids dos _tiles_, até 20 inimigos (MAX_ARANHAS), 4 baús e 6 itens |
 | `Caixa` | Retângulo `x, y, w, h` usado nas colisões |
 
 Constantes principais: `VEL_JOGADOR = 2`, `VIDAS_INICIAIS = 3`, `MAX_VIDAS = 6`, `INVULN_FRAMES = 45`, `MAX_PROJETEIS = 8`, `PROJ_VIDA_FRAMES = 45`.
@@ -462,10 +504,10 @@ Constantes principais: `VEL_JOGADOR = 2`, `VIDAS_INICIAIS = 3`, `MAX_VIDAS = 6`,
 
 A leitura roda na _thread_ `entrada_thread_fn`, que faz `poll()` com tempo limite de 15 ms sobre as fontes abaixo:
 
-- Terminal (stdin em modo _raw_): útil por SSH. Cada tecla (`w a s d j k` e espaço) guarda o instante da última leitura e é considerada pressionada por 140 ms (`HOLD_TERMINAL_MS`). `q` e `Ctrl+C` ativam `sair`.
-- `/dev/input/event*` (_evdev_): o código abre todos os dispositivos `event*` (até 16) e lê eventos `EV_KEY` (teclas e botões, com o estado real) e `EV_REL` (movimento do mouse, acumulado em `dx` e `dy`). `Esc` e `Q` ativam `sair`.
+- Terminal (stdin em modo _raw_): útil por SSH. Cada tecla (`w a s d j k` e espaço) guarda o instante da última leitura e é considerada pressionada por 140 ms (`HOLD_TERMINAL_MS`). As teclas `p`, `P` e `Esc` (byte 27) contam um clique de pausa (`clicks_p`). O `Ctrl+C` ativa `sair`. A tecla `q` não é tratada.
+- `/dev/input/event*` (_evdev_): o código abre todos os dispositivos `event*` (até 16) e lê eventos `EV_KEY` (teclas e botões, com o estado real) e `EV_REL` (movimento do mouse, acumulado em `dx` e `dy`). As teclas `P` e `Esc` contam um clique de pausa. Esse caminho não tem tecla de saída: com teclado e mouse ligados na placa, o jogador sai pelos menus (MENU INICIAL na pausa e depois SAIR).
 
-Os dados compartilhados ficam na estrutura `Entrada`, protegida por _mutex_. A função `entrada_ler()` copia o estado para um `Snapshot` e zera os cliques e o movimento acumulado do mouse, de modo que cada clique é contado uma única vez. Um `Snapshot` contém `w a s d j k`, `esq`, `dir`, `espaco`, os cliques acumulados, `dx`, `dy` e `sair`.
+Os dados compartilhados ficam na estrutura `Entrada`, protegida por _mutex_. A função `entrada_ler()` copia o estado para um `Snapshot` e zera os cliques e o movimento acumulado do mouse, de modo que cada clique é contado uma única vez. Um `Snapshot` contém `w a s d j k`, `esq`, `dir`, `espaco`, os cliques acumulados (`clicks_esq`, `clicks_dir`, `clicks_espaco` e `clicks_p`), `dx`, `dy` e `sair`. O mouse (mira, ataque e abertura de baús) só é lido pelo _evdev_, ou seja, exige um mouse USB ligado à placa.
 
 | Função | Entrada | Processamento | Saída |
 |:--------------:|:------|:------|:------|
@@ -484,7 +526,7 @@ Os dados compartilhados ficam na estrutura `Entrada`, protegida por _mutex_. A f
 
 ### Lógica do jogo (`entidades.h`)
 
-O `ContextoJogo` guarda o estado inteiro da partida: `mapas[5]`, `mapa_atual_id`, o `Jogador`, os `projs[8]`, a câmera (`cam_x`, `cam_y`), `pontuacao`, `fps_atual`, a mira (`mira_sx`, `mira_sy`) e os temporizadores de golpe e de disparo. A função `atualizar_frame_jogo` chama, nesta ordem:
+O `ContextoJogo` guarda o estado inteiro da partida: `mapas[5]`, `mapa_atual_id`, o `Jogador`, os `projs[8]`, a câmera (`cam_x`, `cam_y`), `pontuacao`, `fps_atual`, `motivo_fim`, a mira (`mira_sx`, `mira_sy`) e os temporizadores de golpe e de disparo. A função `atualizar_frame_jogo` chama, nesta ordem:
 
 | Função | Entrada | O que processa |
 |:--------------:|:------|:------|
@@ -492,20 +534,36 @@ O `ContextoJogo` guarda o estado inteiro da partida: `mapas[5]`, `mapa_atual_id`
 | `atualizar_ataque_espada` | mira em coordenadas do mundo | Calcula a direção do golpe, cria a caixa de acerto (alcance 12 sem espada e 16 com espada), aplica dano e _stun_ |
 | `atualizar_cajado_e_projeteis` | mira | Dispara projéteis, move-os, testa paredes e aranhas e abre o portão da direita com o tiro aprimorado |
 | `atualizar_baus_e_itens` | `Snapshot` | Abre baús (botão direito) e coleta itens, somando pontos |
-| `atualizar_aranhas` | — | IA de perseguição ou andar aleatório, colisão com o jogador, dano e reinício com 0 vidas |
+| `atualizar_aranhas` | — | IA de perseguição ou andar aleatório, colisão com o jogador, dano e, com 0 vidas, marca FIM_MORTE |
 | `verificar_transicoes_e_portoes` | posição | Abre portões, troca de mapa (`entrar_no_mapa`) e dispara as animações 3D |
 
 Depois, `renderizar_frame_jogo` decide qual _sprite_ vai em cada camada e chama `desenhar_sprite_mundo` (converte coordenadas do mundo para a tela, esconde o que está fora e envia `enviar_sprite_info` + `enviar_sprite_config`) ou `desenhar_sprite_tela` (para a mira e o HUD).
 
+O campo `motivo_fim` assume `FIM_NENHUM`, `FIM_MORTE` (as vidas chegaram a zero, marcado em `atualizar_aranhas`) ou `FIM_VITORIA` (marcado em `verificar_transicoes_e_portoes` quando o jogador chega a 104 pixels de altura na Sala Final). O laço de `jogo.c` consulta esse campo depois de cada quadro e abre o menu final correspondente.
+
+A cada troca de mapa, `entrar_no_mapa` desativa os projéteis, esconde todos os _sprites_, reposiciona a câmera e reenvia os 1200 _tiles_. Só o mapa atual é atualizado: inimigos de outros mapas ficam parados, e o estado de cada mapa (inimigos mortos, baús abertos, portões abertos) é mantido até `reiniciar_jogo`.
+
 ### Camada gráfica (`graficos.h`)
 
 - Inicialização (`inicializar_hardware_graficos`): `abrir_memoria()`, `enviar_reset()`, esconde as 64 camadas, `carregar_tiles_do_tsx()` e `carregar_todos_sprites()`.
-- Carga de imagens: `carregar_tile_8x8_no_alpha` e `carregar_sprite_png` leem o PNG com `stb_image`, convertem cada pixel para RGB332 (8 bits) com `converter_para_8bits` e gravam byte a byte com `enviar_escrita_mem`. Nos _sprites_, o valor `0x00` significa transparente (alfa menor que 128); por isso o preto puro é trocado por `0x01`. Os _tiles_ vêm do arquivo `.tsx` do Tiled (até 256) e os _sprites_ ocupam 32 dos 64 _slots_ (21 _sprites_ do jogo, os dígitos 0–9 e a letra `P`).
-- Camadas de _sprite_: o `enum` de `graficos.h` reserva as camadas 0–7 para a pontuação, 8 para a mira, 9 para o jogador, 10 para o golpe, 11–16 para as vidas, 17–20 para os baús, 21–28 para os itens, 29–36 para os projéteis e 39–48 para as aranhas.
-- Polígonos 3D: `desenhar_espada3d` e `desenhar_coracao3d` rodam um modelo em torno do eixo Y usando ponto fixo (tabela de seno de 5 em 5 graus, sem `float`). `cr_proj` projeta cada ponto, `ordenar_horario` ordena os 4 vértices em sentido horário e `enviar_poligono` envia os vértices (`enviar_pol_info`) e a configuração (`enviar_pol_config`).
+- Slots de _sprites_ e _tiles_: os _tiles_ vêm do arquivo `../tile_maps/tiles_sd_30_11.tsx` (ids 0 a 144). Os ids 145 (fundo azul) e 146 a 154 (bordas das caixas) são carregados pelos menus. O jogo usa 48 dos 64 _slots_ de _sprites_: 0 a 20 (jogador, golpe, mira, magia, aranhas, baú, itens, coração e um esqueleto), 21 a 30 (dígitos), 31 (letra P) e 48 a 63 (mesa, guarda-sol, água de coco, abóboras e esqueletos). Os _slots_ 32 a 48 recebem as letras dos menus, recarregadas toda vez que um menu abre. O _slot_ 48 é compartilhado com a mesa, que é recarregada ao entrar na Sala Final.
+- Camadas de _sprite_ (camada 0 fica na frente): 0 mira, 1 a 6 vidas, 7 a 14 pontuação, 15 golpe, 16 jogador, 17 a 24 projéteis, 25 a 28 baús, 29 a 34 itens, 37 a 56 inimigos (até `MAX_ARANHAS` = 20 camadas; o Mapa 3 usa 14) e 61 a 63 objetos da Sala Final (coco, mesa e guarda-sol).
+- Encerramento (`encerrar_hardware_graficos`): esconde todos os _sprites_ e polígonos, recarrega o _tile_ azul no id 145, preenche a tela com ele e libera a ponte.
+- Polígonos no jogo: todas as chamadas usam `trapezio = 1` (quadriláteros). O modo triângulo existe no hardware, mas o jogo não o usa.
 - HUD: `desenhar_pontuacao_hud` escreve `P` e os dígitos da pontuação com _sprites_ de 16×16 na parte superior esquerda da tela.
 
-# Manual do Usuário e Validação Experimental
+### Menus (`menu.h`, `menu_pause.h` e `menu_final.h`)
+
+Os três arquivos seguem o mesmo roteiro e usam os três motores do coprocessador:
+
+- Recursos: ao abrir, cada menu carrega o _tile_ azul (id 145), as nove bordas (ids 146 a 154) e as letras de que precisa como _sprites_ a partir do _slot_ 32 (arquivos `alfabetoBranco_NN.png`). Letras que um menu não carrega (por exemplo B, H, Q, X e Z) são ignoradas ao desenhar o texto.
+- Fundo: o _tilemap_ de 40 por 30 é preenchido com o azul, e as caixas das opções são desenhadas com um quadro de bordas 3 por 3 (cantos, laterais e miolo) via `enviar_tile_hardware`.
+- Texto: cada letra é um _sprite_ de 16 por 16 posicionado com `desenhar_sprite_tela`, centralizado na tela de 320 pixels (avanço de 18 pixels no título e 16 nas opções).
+- Polígonos: a seta amarela seletora é feita com dois trapézios (camadas de polígono 2 e 3), e a vírgula do título "RAPOSO, PEGUE" com outros dois (camadas 0 e 1), por `enviar_poligono`.
+- Laço: a cada 16 ms o menu lê `entrada_ler` e detecta a borda de subida de W, S e J para mover a seta ou confirmar. Espaço também confirma.
+- Saída: ao fechar, o menu apaga _sprites_ e polígonos e zera `shadow_valido`, o que obriga o jogo a reenviar o _tilemap_ inteiro.
+
+# Compilação e Execução do Jogo Raposo, Pegue
 
 ## Requisitos e Fluxo de Programação na FPGA
 
@@ -526,6 +584,28 @@ gcc -O2 -o jogo jogo.c driver.S -lm
 sudo ./jogo
 ```
 > É necessário executar com `sudo` porque `abrir_memoria()` em [driver.S](Jogo-Raposo-Pegue&Driver/bin/driver.S) abre `/dev/mem` para mapear os `2 MB` da ponte HPS-FPGA (`0xFF200000`). Caso queira linkar o *driver* a qualquer outra aplicação C própria, basta incluir [driver.h](Jogo-Raposo-Pegue&Driver/bin/driver.h) e compilar junto com `driver.S`.
+
+## Controles do Jogo
+
+Durante a partida:
+
+- W, A, S e D: movem o personagem.
+- Mouse (movimento): move a mira.
+- Botão esquerdo do mouse: ataca na direção da mira (golpe com a espada ou tiro com o cajado). Segurar o botão repete o ataque a cada 18 quadros (golpe) ou 16 quadros (tiro).
+- Botão direito do mouse: abre o baú em que o personagem está encostado.
+- J: equipa a espada (depois de conquistá-la).
+- K: equipa o cajado (depois de conquistá-lo).
+- P ou Esc: abre o menu de pausa.
+- Ctrl+C: encerra o jogo (só no terminal).
+
+Nos menus (inicial, pausa e derrota):
+
+- W e S: movem a seta entre as opções.
+- Espaço ou J: confirmam a opção. O clique do mouse não confirma.
+- P ou Esc (só na pausa): volta direto ao jogo.
+- Na tela de vitória não há opções: ela volta sozinha ao menu inicial.
+
+Atenção: o teclado funciona tanto pelo terminal (SSH) quanto por teclado USB ligado na placa e o mouse só funciona se estiver ligado na placa.
 
 ##  Testes Planejados e Resultados Observados
 
@@ -550,4 +630,4 @@ Para comprovar em hardware o funcionamento das duas novidades desta versão — 
     
 # Conclusão
 
-O sistema evoluiu de um menu de teste, que enviava uma instrução por vez, para um jogo completo que usa os três motores do coprocessador: _tilemap_ para o cenário, _sprites_ para os personagens e a interface e polígonos para as animações 3D. Além disso, o motor de *background* deixa de guardar uma cor sólida, passando a selecionar um padrão de 8x8 pixels presente numa RAM nova dedicada para isso. O jogo cumpre os requisitos de usar teclado e mouse, ter pontuação, rodar no ARM com Linux, enviar todos os comandos gráficos apenas pelo _driver_, sem desenhar pixels diretamente e possuir telas de abertura, pausa e fim de jogo.
+O sistema evoluiu de um menu de teste, que enviava uma instrução por vez, para um jogo completo que usa os três motores do coprocessador: _tilemap_ para o cenário, _sprites_ para os personagens e a interface e polígonos para as animações 3D. Além disso, o motor de *background* deixa de guardar uma cor sólida, passando a selecionar um padrão de 8x8 pixels presente numa RAM nova dedicada para isso. O jogo cumpre os requisitos de usar teclado e mouse, ter pontuação, rodar no ARM com Linux e enviar todos os comandos gráficos apenas pelo _driver_, sem desenhar _pixels_ diretamente. Ele também possui tela de abertura (menu inicial), pausa e fim de jogo, com telas distintas para derrota e vitória.
