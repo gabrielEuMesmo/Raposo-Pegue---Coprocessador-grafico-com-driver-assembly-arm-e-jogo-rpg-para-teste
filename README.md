@@ -589,20 +589,20 @@ sudo ./jogo
 
 Durante a partida:
 
-- W, A, S e D: movem o personagem.
-- Mouse (movimento): move a mira.
-- Botão esquerdo do mouse: ataca na direção da mira (golpe com a espada ou tiro com o cajado). Segurar o botão repete o ataque a cada 18 quadros (golpe) ou 16 quadros (tiro).
-- Botão direito do mouse: abre o baú em que o personagem está encostado.
-- J: equipa a espada (depois de conquistá-la).
-- K: equipa o cajado (depois de conquistá-lo).
-- P ou Esc: abre o menu de pausa.
+- W, A, S e D: movem o personagem;
+- Mouse (movimento): move a mira;
+- Botão esquerdo do mouse: ataca na direção da mira (golpe com a espada ou tiro com o cajado). Segurar o botão repete o ataque a cada 18 quadros (golpe) ou 16 quadros (tiro);
+- Botão direito do mouse: abre o baú em que o personagem está encostado;
+- J: equipa a espada (depois de conquistá-la);
+- K: equipa o cajado (depois de conquistá-lo);
+- P ou Esc: abre o menu de pausa;
 - Ctrl+C: encerra o jogo (só no terminal).
 
 Nos menus (inicial, pausa e derrota):
 
-- W e S: movem a seta entre as opções.
-- Espaço ou J: confirmam a opção. O clique do mouse não confirma.
-- P ou Esc (só na pausa): volta direto ao jogo.
+- W e S: movem a seta entre as opções;
+- Espaço ou J: confirmam a opção selecionada;
+- P ou Esc (só na pausa): volta direto ao jogo;
 - Na tela de vitória não há opções: ela volta sozinha ao menu inicial.
 
 Atenção: o teclado funciona tanto pelo terminal (SSH) quanto por teclado USB ligado na placa e o mouse só funciona se estiver ligado na placa.
