@@ -323,7 +323,7 @@ Em [driver.S](Jogo-Raposo-Pegue&Driver/bin/driver.S), a montagem das instruçõe
 
 Abaixo estão descritos **ambos os limites** (o **limite da palavra/campo no `driver.S`** e o **limite efetivo no hardware/tela**), além do comportamento exato fora de faixa para todas as funções declaradas em [driver.h](Jogo-Raposo-Pegue&Driver/bin/driver.h):
 
-### 1.7.1 Funções de Infraestrutura e Barramento
+### Funções de Infraestrutura e Barramento
 1. **`void *abrir_memoria(void)`**
    - Abre `/dev/mem` (`O_RDWR | O_SYNC`, syscall `sys_open = 5`) e mapeia via `sys_mmap2` (`192`) a janela física **`0xFF200000`** com tamanho fixo **`HW_REGS_SPAN = 0x00200000` (2 MB)**.
    - Atualiza `g_fd` e `g_virtual_base`. Em caso de falha (`open` ou `mmap2` retornando erro Linux), imprime mensagem via `puts` e retorna **`(void *)-1`** (`0xFFFFFFFF`). *(Requer execução como `root`/`sudo`.)*
