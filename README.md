@@ -134,25 +134,25 @@ Para permitir **carregamento dinâmico de texturas pelo software em execução n
 flowchart TB
     SW["driver.S: enviar_escrita_mem(data, address, mem)\n[31:29]=000 | [28]=mem | [21:8]=address | [7:0]=data"]
     HS["Handshake 4 fases (PIO_INST / PIO_ATIVA / PIO_READY / PIO_VALID / PIO_CLEAR)"]
-    UC_DEC["UnidadeDeControle — DECODE (case 3'b000)"]
+    UC_DEC["UnidadeDeControle — DECODE (opcode 000)"]
 
     subgraph SPR_PATH["Caminho mem = 1 (Sprites)"]
-        UC_SPR["DECODE: data_w_ram <= [7:0], add_w_ram <= [22:8]\nSAVE: w_ram <= 1 (pulso de 1 ciclo; zerado em FETCH)"]
+        UC_SPR["DECODE: data_w_ram = [7:0], add_w_ram = [22:8]\nSAVE: w_ram = 1 (pulso de 1 ciclo, zerado em FETCH)"]
         M_SPR["motorSprites_Blitter\nRamDinamicaSprt (16.384 x 8 bits, porta A = escrita)"]
-        READ_SPR["Leitura na porta B durante blitting:\nrdaddress = {tile_id[5:0], py_flipped[3:0], px_flipped[3:0]}"]
+        READ_SPR["Leitura na porta B durante blitting:\nrdaddress = (tile_id[5:0], py_flipped[3:0], px_flipped[3:0])"]
         UC_SPR --> M_SPR --> READ_SPR
     end
 
     subgraph BG_PATH["Caminho mem = 0 (Tiles de Background)"]
-        UC_BG["DECODE: pat_data <= [7:0], pat_addr <= [22:8]\nSAVE: pat_write <= 1"]
+        UC_BG["DECODE: pat_data = [7:0], pat_addr = [22:8]\nSAVE: pat_write = 1"]
         M_BG["motorBack_Ground\nram_padroes (16.384 x 8 bits M10K, porta A = escrita)"]
-        READ_BG["Leitura na porta B durante varredura:\npat_rd_addr = {tileMap[enderecoTile], next_y[2:0], next_x[2:0]}\n+ atraso de 1 ciclo (address_r, done_r)"]
+        READ_BG["Leitura na porta B durante varredura:\npat_rd_addr = (tileMap[enderecoTile], next_y[2:0], next_x[2:0])\n+ atraso de 1 ciclo (address_r, done_r)"]
         UC_BG --> M_BG --> READ_BG
     end
 
     SW --> HS --> UC_DEC
-    UC_DEC -->|"instrucao_reg[28] == 1"| UC_SPR
-    UC_DEC -->|"instrucao_reg[28] == 0"| UC_BG
+    UC_DEC -->|"bit 28 = 1"| UC_SPR
+    UC_DEC -->|"bit 28 = 0"| UC_BG
 ```
 
 ### Passo a passo da implementação (fora as RAMs em si)
