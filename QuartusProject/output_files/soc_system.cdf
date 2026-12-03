@@ -1,0 +1,15 @@
+/* Quartus Prime Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition */
+JedecChain;
+	FileRevision(JESD32A);
+	DefaultMfr(6E);
+
+	P ActionCode(Ign)
+		Device PartName(SOCVHPS) MfrSpec(OpMask(0));
+	P ActionCode(Cfg)
+		Device PartName(5CSEMA5F31) Path("/home/aluno/Downloads/10-20261111T164139Z-1-001/29_10/CoprocessadorGraficoFase2-main/QuartusProject/output_files/") File("soc_system.sof") MfrSpec(OpMask(1));
+
+ChainEnd;
+
+AlteraBegin;
+	ChainType(JTAG);
+AlteraEnd;
