@@ -6,7 +6,7 @@ O produto final do projeto é um jogo de aventura em visão de cima (_top-down_)
 - Motor de _sprites_: _sprites_ de 16×16 pixels, usados para o personagem, inimigos, itens, projéteis, mira e interface (vidas e pontuação).
 - Rasterizador de polígonos: usado nas animações 3D de recompensa (espada e coração girando) e nos menus.
 
-O sistema funciona em três camadas: o jogo em C (regras, entrada e câmera), o _driver_ em _Assembly_ (ponte de comunicação via MMIO) e o coprocessador gráfico na FPGA (geração da imagem VGA). Este documento detalha principalmente a primeira camada, a aplicação em C.
+O sistema funciona em três camadas: o jogo em C (regras, entrada e câmera), o _driver_ em _Assembly_ (ponte de comunicação via MMIO) e o coprocessador gráfico na FPGA (geração da imagem VGA).
 
 ---
 
