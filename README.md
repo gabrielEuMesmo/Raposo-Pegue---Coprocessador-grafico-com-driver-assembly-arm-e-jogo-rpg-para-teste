@@ -37,7 +37,8 @@ Antes de compilar ou executar o *driver* no HPS, grave o circuito do coprocessad
   - [1.4 Nova Instrução `000` (`WRMEM`): Caminho Completo no Hardware](#14-nova-instrução-000-wrmem-caminho-completo-no-hardware)
   - [1.5 Análise de Recursos e Temporização (Cyclone V)](#15-análise-de-recursos-e-temporização-cyclone-v)
   - [1.6 Especificação Atualizada da ISA](#16-especificação-atualizada-da-isa)
-  - [1.7 Limites Detalhados de Todas as Funções do Driver](#17-limites-detalhados-de-todas-as-funções-do-driver)
+  - [1.7 Resumo das Funções do Driver (`driver.S`)](#17-resumo-das-funções-do-driver-drivers)
+  - [1.8 Limites Detalhados de Todas as Funções do Driver](#18-limites-detalhados-de-todas-as-funções-do-driver)
 - [2. Manual do Usuário e Validação Experimental](#2-manual-do-usuário-e-validação-experimental)
   - [2.1 Requisitos e Fluxo de Programação na FPGA](#21-requisitos-e-fluxo-de-programação-na-fpga)
   - [2.2 Compilação e Execução do Driver e da Aplicação de Teste](#22-compilação-e-execução-do-driver-e-da-aplicação-de-teste)
@@ -262,7 +263,32 @@ Todas as instruções possuem **32 bits (`[31:0]`)**, com *opcode* nos bits `[31
 
 ---
 
-## 1.7 Limites Detalhados de Todas as Funções do Driver
+## 1.7 Resumo das Funções do Driver (`driver.S`)
+
+O *driver* em ARMv7 Assembly (`driver.S`) gerencia o acesso físico à ponte HPS-FPGA via `/dev/mem` e abstrai a codificação das instruções de 32 bits. Todas as rotinas de comando montam a palavra de instrução com instruções `bfi` (*Bit Field Insert*), carregam `g_virtual_base` e desviam por *tail call* (`b enviar_instrucao`) preservando o `lr` do chamador.
+
+### Controle de Memória e Barramento
+
+| Função | O que faz |
+| :--- | :--- |
+| `abrir_memoria()` | Abre `/dev/mem` (`sys_open`) e mapeia `2 MB` a partir de `0xFF200000` (`sys_mmap2`), salvando o descritor em `g_fd` e o endereço virtual em `g_virtual_base` (retorna o ponteiro ou `-1` em erro). |
+| `fechar_memoria()` | Libera o mapeamento (`sys_munmap`), fecha `/dev/mem` (`sys_close`) e reinicia `g_virtual_base = 0` e `g_fd = -1`. |
+| `enviar_instrucao(inst, base)` | Executa o protocolo de *handshake* de 4 fases nos PIOs MMIO (`READY`, `INST`, `ATIVA`, `VALID`, `CLEAR`) para transmitir uma palavra de 32 bits à FPGA. |
+
+### Funções de Instrução da ISA
+
+| Função | Opcode | O que faz |
+| :--- | :---: | :--- |
+| `enviar_escrita_mem(data, addr, mem)` | `000` | Grava 1 byte (`data`) no endereço (`addr`) da RAM dinâmica de *tiles* (`mem = 0`) ou de *sprites* (`mem = 1`). |
+| `enviar_reset()` | `001` | Envia `0x20000000` para limpar os registradores da Unidade de Controle e reiniciar os motores de vídeo. |
+| `enviar_sprite_info(cam, id, x, y)` | `010` | Define o padrão (`id`, `0–63`) e a posição `(x, y)` de uma camada de *sprite* (`0–63`) na OAM. |
+| `enviar_sprite_config(cam, vis, fx, fy)` | `011` | Configura visibilidade e espelhamento horizontal/vertical (`fx`, `fy`) do *sprite* sem alterar posição ou ID. |
+| `enviar_pol_info(cam, vert, x, y)` | `100` | Define as coordenadas `(x, y)` de um dos quatro vértices (`0–3`) de um polígono (`0–9` efetivos). |
+| `enviar_pol_config(cam, vis, trap, cor)` | `101` | Configura visibilidade, tipo de forma (`0` = triângulo, `1` = trapézio/quadrilátero) e cor RGB332 do polígono. |
+| `enviar_bg_info(fn, roll, x, y, cor)` | `110` | Escreve o índice do *tile* (`cor`, `0–255`) na posição `(x, y)` do *tilemap* `40×30` (`fn = 0`) ou executa *scroll* (`fn = 1`, direção `roll`). Recebe `cor` pela pilha (`[sp]`). |
+| `enviar_toggle_layer(layer)` | `111` | Alterna a prioridade de exibição entre camadas (`0` = *sprites* na frente; `1` = polígonos na frente). |
+
+## 1.8 Limites Detalhados de Todas as Funções do Driver
 
 Em [driver.S](Jogo-Raposo-Pegue&Driver/bin/driver.S), a montagem das instruções usa a instrução ARM **`bfi`** (*Bit Field Insert*). Isso significa que **o driver não valida faixas nem retorna erro** quando um parâmetro ultrapassa a largura do campo: os bits excedentes são simplesmente truncados pela máscara de bits de `bfi`.
 
