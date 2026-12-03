@@ -7,9 +7,29 @@ Este documento apresenta o desenvolvimento de **hardware**, a atualização da *
 > 2. **Implementação completa da instrução `000` (`WRMEM`)**, cobrindo todo o caminho de controle, dados e pipeline do *driver* até as memórias dinâmicas de *tiles* (`ram_padroes`) e *sprites* (`RamDinamicaSprt`), além da atualização da especificação da ISA e de todos os limites das funções do *driver*.
 
 ---
+## Instalação Rápida do Hardware na FPGA (Quartus Prime)
+
+Antes de compilar ou executar o *driver* no HPS, grave o circuito do coprocessador gráfico na placa **Terasic DE1-SoC** seguindo os passos abaixo:
+
+1. **Abra o menu de projetos:** No **Quartus Prime Lite Edition**, clique em **`File` → `Open Project...`** (ou pressione `Ctrl+J`).
+   ![Abrir projeto no Quartus Prime](Imagens/quartus_01_open_project.jpg)
+
+2. **Selecione a pasta do projeto:** Na janela *Open Project*, navegue até o diretório do repositório e entre na pasta **`QuartusProject`**.
+   ![Selecionar a pasta QuartusProject](Imagens/quartus_02_selecionar_pasta_projeto.jpg)
+
+3. **Carregue o arquivo do projeto:** Selecione **`soc_system.qpf`** e clique em **`Open`**.
+   ![Abrir o arquivo soc_system.qpf](Imagens/quartus_03_abrir_soc_system_qpf.jpg)
+
+4. **Abra o gravador (Programmer):** Com o projeto `soc_system` aberto (o bitstream já vem pré-compilado; só é necessário rodar *Compile Design* se você alterar algum arquivo `.v`), clique no ícone **`Programmer`** na barra de ferramentas superior.
+   ![Abrir o Programmer no Quartus Prime](Imagens/quartus_04_abrir_programmer.png)
+
+5. **Programe a FPGA:** Com a placa **DE1-SoC** ligada e conectada via cabo USB-Blaster, selecione a interface em **`Hardware Setup...`** (caso apareça *No Hardware*), confira se **`output_files/soc_system.sof`** está carregado no dispositivo **`5CSEMA5F31`** com **`Program/Configure`** marcado e clique em **`Start`**.
+   ![Configurar e gravar soc_system.sof na FPGA](Imagens/quartus_05_programmer_sof.png)
+
+---
 
 ## Sumário
-
+- [Instalação Rápida do Hardware na FPGA (Quartus Prime)](#instalação-rápida-do-hardware-na-fpga-quartus-prime)
 - [1. Manual do Sistema](#1-manual-do-sistema)
   - [1.1 Visão Geral e Breve Recapitulação dos Motores](#11-visão-geral-e-breve-recapitulação-dos-motores)
   - [1.2 Arquitetura Geral e Fluxo de Dados](#12-arquitetura-geral-e-fluxo-de-dados)
