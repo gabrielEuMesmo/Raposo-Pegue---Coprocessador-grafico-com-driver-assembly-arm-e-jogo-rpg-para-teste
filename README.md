@@ -1,54 +1,83 @@
-# Coprocessador Gráfico Programável (DE1-SoC / FPGA) — Arquitetura de Hardware, Expansão para 10 Polígonos e Instrução `000` (`WRMEM`)
+# Raposo, Pegue — Jogo 2D no Coprocessador Gráfico
 
-Este documento apresenta o desenvolvimento de **hardware**, a atualização da **ISA**, o detalhamento completo do *driver* em ARMv7 Assembly (`driver.S` / `driver.h`) e o **manual de uso e validação** desta etapa do Coprocessador Gráfico na plataforma **Terasic DE1-SoC** (FPGA Intel Cyclone V `5CSEMA5F31C6` + HPS ARM Cortex-A9).
+O produto final do projeto é um jogo de aventura em visão de cima (_top-down_), desenvolvido em C e executado no Linux do processador ARM da placa DE1-SoC. Ele utiliza o CoProcessador Gráfico Programável das fases anteriores, que possui três motores gráficos trabalhando em conjunto:
 
-> **Escopo:** Como o funcionamento básico da rasterização de polígonos (produto vetorial de arestas), do *blitter* de *sprites* (`16×16`) e da varredura de *background* (*tilemap* `40×30`) já foi explicado anteriormente, este documento traz apenas uma recapitulação breve desses conceitos e concentra o foco nas **duas grandes evoluções de hardware** desta versão:
-> 1. **Expansão do rasterizador de polígonos de 4 para 10 polígonos simultâneos em hardware** (e seu impacto em DSPs, ALMs, temporização e limites `0–9` vs. `10–15`).
-> 2. **Implementação completa da instrução `000` (`WRMEM`)**, cobrindo todo o caminho de controle, dados e pipeline do *driver* até as memórias dinâmicas de *tiles* (`ram_padroes`) e *sprites* (`RamDinamicaSprt`), além da atualização da especificação da ISA e de todos os limites das funções do *driver*.
+- Motor de _background_: _tilemap_ de 40×30 posições com _tiles_ de 8×8 pixels, usado no jogo para desenhar o cenário.
+- Motor de _sprites_: _sprites_ de 16×16 pixels, usados para o personagem, inimigos, itens, projéteis, mira e interface (vidas e pontuação).
+- Rasterizador de polígonos: usado nas animações 3D de recompensa (espada e coração girando) e nos menus.
 
----
-## Instalação Rápida do Hardware na FPGA (Quartus Prime)
-
-Antes de compilar ou executar o *driver* no HPS, grave o circuito do coprocessador gráfico na placa **Terasic DE1-SoC** seguindo os passos abaixo:
-
-1. **Abra o menu de projetos:** No **Quartus Prime Lite Edition**, clique em **`File` → `Open Project...`** (ou pressione `Ctrl+J`).
-   ![Abrir projeto no Quartus Prime](Imagens/quartus_01_open_project.jpg)
-
-2. **Selecione a pasta do projeto:** Na janela *Open Project*, navegue até o diretório do repositório e entre na pasta **`QuartusProject`**.
-   ![Selecionar a pasta QuartusProject](Imagens/quartus_02_selecionar_pasta_projeto.jpg)
-
-3. **Carregue o arquivo do projeto:** Selecione **`soc_system.qpf`** e clique em **`Open`**.
-   ![Abrir o arquivo soc_system.qpf](Imagens/quartus_03_abrir_soc_system_qpf.jpg)
-
-4. **Abra o gravador (Programmer):** Com o projeto `soc_system` aberto (o bitstream já vem pré-compilado; só é necessário rodar *Compile Design* se você alterar algum arquivo `.v`), clique no ícone **`Programmer`** na barra de ferramentas superior.
-   ![Abrir o Programmer no Quartus Prime](Imagens/quartus_04_abrir_programmer.png)
-
-5. **Programe a FPGA:** Com a placa **DE1-SoC** ligada e conectada via cabo USB-Blaster, selecione a interface em **`Hardware Setup...`** (caso apareça *No Hardware*), confira se **`output_files/soc_system.sof`** está carregado no dispositivo **`5CSEMA5F31`** com **`Program/Configure`** marcado e clique em **`Start`**.
-   ![Configurar e gravar soc_system.sof na FPGA](Imagens/quartus_05_programmer_sof.png)
+O sistema funciona em três camadas: o jogo em C (regras, entrada e câmera), o _driver_ em _Assembly_ (ponte de comunicação via MMIO) e o coprocessador gráfico na FPGA (geração da imagem VGA). Este documento detalha principalmente a primeira camada, a aplicação em C.
 
 ---
 
-## Sumário
-- [Instalação Rápida do Hardware na FPGA (Quartus Prime)](#instalação-rápida-do-hardware-na-fpga-quartus-prime)
-- [1. Manual do Sistema](#1-manual-do-sistema)
-  - [1.1 Visão Geral e Breve Recapitulação dos Motores](#11-visão-geral-e-breve-recapitulação-dos-motores)
-  - [1.2 Arquitetura Geral e Fluxo de Dados](#12-arquitetura-geral-e-fluxo-de-dados)
-  - [1.3 Expansão do Rasterizador de Polígonos: de 4 para 10 Polígonos](#13-expansão-do-rasterizador-de-polígonos-de-4-para-10-polígonos)
-  - [1.4 Nova Instrução `000` (`WRMEM`): Caminho Completo no Hardware](#14-nova-instrução-000-wrmem-caminho-completo-no-hardware)
-  - [1.5 Análise de Recursos e Temporização (Cyclone V)](#15-análise-de-recursos-e-temporização-cyclone-v)
-  - [1.6 Especificação Atualizada da ISA](#16-especificação-atualizada-da-isa)
-  - [1.7 Resumo das Funções do Driver (`driver.S`)](#17-resumo-das-funções-do-driver-drivers)
-  - [1.8 Limites Detalhados de Todas as Funções do Driver](#18-limites-detalhados-de-todas-as-funções-do-driver)
-- [2. Manual do Usuário e Validação Experimental](#2-manual-do-usuário-e-validação-experimental)
-  - [2.1 Requisitos e Fluxo de Programação na FPGA](#21-requisitos-e-fluxo-de-programação-na-fpga)
-  - [2.2 Compilação e Execução do Driver e da Aplicação de Teste](#22-compilação-e-execução-do-driver-e-da-aplicação-de-teste)
-  - [2.3 Testes Planejados e Resultados Observados](#23-testes-planejados-e-resultados-observados)
+# O Jogo e o Produto Final
 
----
+O jogo desenvolvido é uma aventura de masmorra. O jogador controla um personagem que explora cinco áreas ligadas entre si (um _lobby_, três mapas e uma sala final), enfrenta aranhas, abre baús, coleta itens e destrava portões.
 
-# 1. Manual do Sistema
+As áreas do jogo são chamadas de **Lobby**, **Mapa 1** , **Mapa 2** , **Mapa 3**  e **Sala Final** .
 
-## 1.1 Visão Geral e Breve Recapitulação dos Motores
+## História e objetivo
+
+O Raposo inicia na floresta cercado por aranhas e precisa recuperar uma **chave**, um **diamante** e três **moedas**, ganhar uma **espada** e um **cajado mágico**, abrir os portões que levam a cada mapa e, por fim, alcançar a sala final, para finalmente descansar.
+
+O **objetivo do jogador** é chegar à Sala Final. Para isso, é preciso abrir os quatro portões do Lobby:
+
+| Portão | Como abre | Para onde leva |
+|:--------------:|:------|:------:|
+| Cima | Com a **chave**, dropada por uma aranha sorteada do Lobby | Mapa 1 |
+| Esquerda | Com o **diamante**, dropado por uma aranha sorteada do Mapa 1. Ao abrir, o jogador ganha o **cajado** | Mapa 2 |
+| Direita | Com um **tiro do cajado aprimorado**. O cajado vira aprimorado ao eliminar todas as abóboras do Mapa 2 | Mapa 3 |
+| Baixo | Ao coletar **3 moedas**, dropadas por 3 esqueletos sorteadas do Mapa 3 | Sala Final |
+
+## Como uma partida funciona
+
+- **Movimento:** `W A S D` movem o personagem a 2 pixels por quadro, com colisão contra os _tiles_ sólidos. A câmera acompanha o jogador, rolando de 8 em 8 pixels (um _tile_).
+- **Mira e ataque:** o **mouse** move uma mira na tela. O botão esquerdo ataca na direção da mira: golpe corpo a corpo ou, com o cajado equipado, um projétil mágico (até 8 ao mesmo tempo, cada um dura 45 quadros).
+- **Troca de arma:** `J` equipa a espada e `K` equipa o cajado, quando já foram conquistados.
+- **Baús:** existem no Mapa 1 e no Mapa 2. Ao encostar em um baú, o **botão direito** do mouse o abre. Um dos baús do Mapa 1 dá a **espada**; os demais dão **+1 vida** (máximo de 6). Cada abertura dispara uma animação 3D (espada ou coração girando).
+- **Vidas:** o jogador começa com 3. Encostar em uma aranha tira 1 vida e dá 45 quadros de invulnerabilidade (o _sprite_ pisca). Com 0 vidas, o jogo reinicia do zero.
+- **Eliminação de inimigos:** cada inimigo tem pontos de vida (`hp`) e perde vida a cada acerto. Ao chegar a zero ela some, dá pontos e pode soltar o item que carregava.
+
+## Pontuação
+
+A pontuação aparece no canto superior esquerdo, no formato `P 1234`, e as vidas aparecem como corações no canto superior direito.
+
+| Ação | Pontos |
+|:------|:----:|
+| Inimigo morto com golpe | 100 |
+| Inimigo morto com magia | 150 |
+| Abrir baú | 250 |
+| Pegar chave | 200 |
+| Pegar diamante | 300 |
+| Pegar moeda | 300 |
+| Abrir portão de cima | 400 |
+| Abrir portão da esquerda (ganha o cajado) | 500 |
+| Abrir portão da direita | 500 |
+| Cajado aprimorado (limpar o Mapa 2) | 500 |
+| Abrir portão de baixo (3ª moeda) | 600 |
+| Entrar na Sala Final | 1000 |
+
+## Mapas, inimigos e dificuldade
+
+A dificuldade **não aumenta dinamicamente** (não há ondas nem velocidade crescente). Ela cresce pelo desenho dos mapas:
+
+| Mapa (arquivo) | Tamanho (linhas × colunas) | Inimigos | Vida de cada aranha | Observações |
+|:--------------:|:----:|:----:|:----:|:------|
+| Lobby  | 30×120 | 6 | 2 | Uma aranha carrega a chave |
+| Mapa 1  | 40×50 | 6 | 3 | Uma araha carrega o diamante; 2 baús (espada e vida) |
+| Mapa 2 | 40×50 | 6 | 2 | 2 baús de vida; limpar o mapa aprimora o cajado e abre a grade de saída |
+| Mapa 3  | 60×80 | 14 | 3 | 3 esqueletos carregam moedas; mapa maior |
+| Sala Final  | 30×40 | 0 | — | Sem inimigos |
+
+Outros números que influenciam a dificuldade:
+
+- A espada dá dano 3 no Lobby e no Mapa 1, e dano 1 nos demais mapas. Sem a espada, o golpe dá dano 1.
+- O cajado comum dá dano 1; o aprimorado dá dano 3.
+  Os inimigos perseguem o jogador quando ele está a menos de 140 pixels, andam de forma aleatória fora disso e deixam de "ver" o personagem principal caso existam blocos entre eles.
+
+#  Manual do Sistema
+
+## Visão Geral e Breve Recapitulação dos Motores
 
 O sistema integra o **HPS** (Linux em ARM Cortex-A9) ao **Coprocessador Gráfico** em Verilog através da ponte *Lightweight HPS-to-FPGA* (`0xFF200000`, janela de `2 MB`), operando com vídeo lógico de **320 × 240** pixels (8 bits/pixel RGB332) escalonado para saída física **VGA 640 × 480 @ 60 Hz**.
 
@@ -60,7 +89,7 @@ Em resumo breve dos três motores gráficos presentes em [motorVideoTop.v](Quart
 
 ---
 
-## 1.2 Arquitetura Geral e Fluxo de Dados
+##  Arquitetura Geral e Fluxo de Dados
 
 O diagrama abaixo resume o fluxo completo de controle e dados desde a chamada no *driver* ARMv7 até a saída VGA, destacando os caminhos novos adicionados nesta versão:
 
@@ -108,11 +137,11 @@ Na placa, a estrutura top-level reside em [ghrd_top.v](QuartusProject/ghrd_top.v
 
 ---
 
-## 1.3 Expansão do Rasterizador de Polígonos: de 4 para 10 Polígonos
+##  Expansão do Rasterizador de Polígonos: de 4 para 10 Polígonos
 
 Na versão anterior, `motorPol` suportava apenas **4 polígonos** (`polAddress` de 2 bits). Para viabilizar objetos 3D compostos por múltiplas faces e paredes (como a espada 3D com 5 faces e 5 laterais em [graficos.h](Jogo-Raposo-Pegue&Driver/bin/graficos.h#L525-L573)), a arquitetura do motor de polígonos e sua integração no `motorVideoTop` foram expandidas para **10 polígonos simultâneos**.
 
-### 1.3.1 Alterações Estruturais em `UnidadeDeControle.v`, `motorPol.v` e `motorVideoTop.v`
+###  Alterações Estruturais em `UnidadeDeControle.v`, `motorPol.v` e `motorVideoTop.v`
 
 1. **Alargamento do barramento de endereço de polígonos:**
    - Em [UnidadeDeControle.v](QuartusProject/UnidadeDeControle.v#L19), [top_sistema.v](QuartusProject/top_sistema.v#L35) e [motorPol.v](QuartusProject/motorPol.v#L4), `polAddress` passou de 2 bits (`[1:0]`) para **4 bits (`[3:0]`)**.
@@ -129,7 +158,7 @@ Na versão anterior, `motorPol` suportava apenas **4 polígonos** (`polAddress` 
    - Por isso, `motorPol` divide o clock de 100 MHz por 4 via `divisor_por_4` (`clkP4 = 25 MHz`, período de `40 ns`), mantendo cada pixel `(next_x, next_y)` estável por 4 ciclos de 100 MHz.
    - Em [motorVideoTop.v](QuartusProject/motorVideoTop.v#L154-L179), foi adicionado um estágio registrador dedicado no mesmo domínio `clkP4`: na borda de subida de `clkP4`, quando `enablePol` está ativo e `pol_pixel > 0`, o módulo registra `pol_address_reg <= pol_address`, `pol_pixel_reg <= pol_pixel` e `wren_pol_reg <= 1` (zerando `wren_pol_reg` caso o pixel seja transparente). O mux final seleciona esses registradores diretamente quando `enablePol == 1`.
 
-### 1.3.2 Por que o limite é 10 (e não 16) e o que acontece com os índices `10` a `15`?
+###  Por que o limite é 10 (e não 16) e o que acontece com os índices `10` a `15`?
 
 Embora `polAddress` tenha **4 bits (`0–15`)**, o número de instâncias em hardware foi limitado a **10 (`0–9`)** porque **10 geradores consumiram exatamente 100% dos blocos DSP da FPGA Cyclone V (`87 / 87`)** e **87% das ALMs (`27.925 / 32.070`)**, tornando inviável sintetizar 11 ou 16 unidades no dispositivo.
 
@@ -143,7 +172,7 @@ Na implementação atual de [motorPol.v](QuartusProject/motorPol.v#L20-L85), exi
 
 ---
 
-## 1.4 Nova Instrução `000` (`WRMEM`): Caminho Completo no Hardware
+##  Nova Instrução `000` (`WRMEM`): Caminho Completo no Hardware
 
 Na arquitetura anterior, os gráficos de *sprites* vinham de uma ROM fixa (`sprite_rom_m10k`, comentada em [motorSprites_Blitter.v](QuartusProject/motorSprites_Blitter.v#L57-L61)) e o *background* exibia apenas blocos de cor sólida uniforme (`8 bits` direto no `tileMap`).
 
@@ -218,7 +247,7 @@ flowchart TB
 
 ---
 
-## 1.5 Análise de Recursos e Temporização (Cyclone V)
+##  Análise de Recursos e Temporização (Cyclone V)
 
 Comparando a compilação atual ([soc_system.fit.summary](QuartusProject/output_files/soc_system.fit.summary) — Quartus Prime `25.1std.0`, FPGA `5CSEMA5F31C6`) com a fase anterior (4 polígonos e ROM estática):
 
@@ -237,7 +266,7 @@ Em relação à análise de temporização ([soc_system.sta.summary](QuartusProj
 
 ---
 
-## 1.6 Especificação Atualizada da ISA
+##  Especificação Atualizada da ISA
 
 > A especificação completa também foi atualizada em `especifica_o_da_isa_do_coprocessador_gr_fico.md`.
 
@@ -263,7 +292,7 @@ Todas as instruções possuem **32 bits (`[31:0]`)**, com *opcode* nos bits `[31
 
 ---
 
-## 1.7 Resumo das Funções do Driver (`driver.S`)
+##  Resumo das Funções do Driver (`driver.S`)
 
 O *driver* em ARMv7 Assembly (`driver.S`) gerencia o acesso físico à ponte HPS-FPGA via `/dev/mem` e abstrai a codificação das instruções de 32 bits. Todas as rotinas de comando montam a palavra de instrução com instruções `bfi` (*Bit Field Insert*), carregam `g_virtual_base` e desviam por *tail call* (`b enviar_instrucao`) preservando o `lr` do chamador.
 
@@ -288,7 +317,7 @@ O *driver* em ARMv7 Assembly (`driver.S`) gerencia o acesso físico à ponte HPS
 | `enviar_bg_info(fn, roll, x, y, cor)` | `110` | Escreve o índice do *tile* (`cor`, `0–255`) na posição `(x, y)` do *tilemap* `40×30` (`fn = 0`) ou executa *scroll* (`fn = 1`, direção `roll`). Recebe `cor` pela pilha (`[sp]`). |
 | `enviar_toggle_layer(layer)` | `111` | Alterna a prioridade de exibição entre camadas (`0` = *sprites* na frente; `1` = polígonos na frente). |
 
-## 1.8 Limites Detalhados de Todas as Funções do Driver
+##  Limites Detalhados de Todas as Funções do Driver
 
 Em [driver.S](Jogo-Raposo-Pegue&Driver/bin/driver.S), a montagem das instruções usa a instrução ARM **`bfi`** (*Bit Field Insert*). Isso significa que **o driver não valida faixas nem retorna erro** quando um parâmetro ultrapassa a largura do campo: os bits excedentes são simplesmente truncados pela máscara de bits de `bfi`.
 
@@ -304,7 +333,7 @@ Abaixo estão descritos **ambos os limites** (o **limite da palavra/campo no `dr
    - Aceita qualquer palavra de **32 bits** (`0x00000000–0xFFFFFFFF`) e um ponteiro base válido (`g_virtual_base`).
    - Fica em *polling* bloqueante nos offsets `PIO_READY_BASE` (`0x20`) e `PIO_VALID_BASE` (`0x30`), escrevendo em `PIO_INST_BASE` (`0x00`), `PIO_ATIVA_BASE` (`0x10`) e `PIO_CLEAR_BASE` (`0x40`). Se `virtual_base` for nulo/inválido ocorrerá *segmentation fault*; se a FPGA não estiver programada com o circuito, ficará presa em `wait_ready`.
 
-### 1.7.2 Funções de Instrução da ISA
+### Funções de Instrução da ISA
 4. **`void enviar_escrita_mem(uint32_t data, uint32_t address, uint32_t mem)`** *(Opcode `000`)*
    - **`data`**: campo de **8 bits (`0–255` / `0x00–0xFF`)** tanto no `bfi` quanto na largura das duas RAMs. Em **`mem = 1` (`MEM_DEST_SPRITE`)**, `0x00` é **transparente** (`spr_pixel > 0` no `motorVideoTop`), restando `0x01–0xFF` como cores visíveis; em **`mem = 0` (`MEM_DEST_TILE`)**, toda a faixa `0x00–0xFF` é cor RGB332 opaca (incluindo `0x00` = preto).
    - **`address`**: campo de **14 bits (`0–16.383` / `0x0000–0x3FFF`)** tanto no `bfi` (`[21:8]`) quanto nas RAMs (`numwords = 16384`).
@@ -363,12 +392,128 @@ Abaixo estão descritos **ambos os limites** (o **limite da palavra/campo no `dr
 
 11. **`void enviar_toggle_layer(uint32_t layer)`** *(Opcode `111`)*
     - **`layer`**: **1 bit (`0` ou `1`)**: `0` desenha `BG → POL → SPRT` (*sprites* na frente); `1` desenha `BG → SPRT → POL` (polígonos na frente).
+   
+#  Aplicação C
 
----
+A aplicação em C é o jogo. Ela roda em um único processo com duas _threads_: a **_thread_ de entrada**, que captura teclado e mouse, e a **_thread_ principal**, que executa o laço do jogo a ~60 quadros por segundo.
 
-# 2. Manual do Usuário e Validação Experimental
+**Fluxo de um quadro (`jogo.c`):**
 
-## 2.1 Requisitos e Fluxo de Programação na FPGA
+```
+enquanto (1):
+    snap = entrada_ler()              // foto dos controles
+    se snap.sair: sai do laço
+    atualizar_frame_jogo(ctx, snap)   // movimento + câmera + tiles -> ataque -> projéteis
+                                      // -> baús e itens -> aranhas -> portões/transições
+    renderizar_frame_jogo(ctx)        // sprites (golpe, projéteis, baús, itens, aranhas,
+                                      // jogador, mira, vidas, pontuação)
+    calcula/imprime o FPS
+    dorme o que sobrar dos 16,67 ms   // ~60 quadros por segundo
+```
+
+**Fluxo de dados até o _driver_:**
+
+```
+ teclado/mouse ──► thread de entrada ──► Entrada (mutex) ──► Snapshot ──► atualizar_frame_jogo ──► ContextoJogo
+                                                                                                         │
+                       enviar_sprite_info / enviar_sprite_config / enviar_bg_info / enviar_pol_*  ◄──────┘
+                                                (renderizar_frame_jogo, atualizar_viewport_hardware, animações 3D)
+```
+As animações 3D (`animar_espada_3d_rapida` e `animar_coracao_3d`) são **bloqueantes**. O laço do jogo fica parado por cerca de 1 s (65 e 75 quadros de ~16 ms) enquanto os polígonos giram; depois, `entrada_ler()` descarta o que foi digitado nesse intervalo.
+
+**Nomes dos mapas.** No `enum MapaID`, os nomes estão "trocados" em relação aos arquivos: `MAPA_FASE3` carrega `fase2.csv` e `MAPA_FASE2` carrega `fase3.csv`. Neste documento, usamos o nome do arquivo (Mapa 1, 2 e 3).
+
+## Blocos funcionais
+
+Nesta seção, serão descritos os módulos da aplicação em C criados na fase 3 do problema.
+
+### Visão geral dos arquivos
+
+| Arquivo | Papel |
+|:--------------:|:------|
+| `jogo.c` | Ponto de entrada: inicializa hardware e entrada, cria o contexto e roda o laço principal |
+| `jogo_tipos.h` | Tipos, constantes de jogabilidade e estruturas |
+| `entrada.h` | Captura de teclado e mouse em _thread_ separada |
+| `mapa.h` | Leitura dos CSVs, colisão e _shadow buffer_ do _tilemap_ |
+| `entidades.h` | Lógica do jogo: combate, IA, itens, portões, transições e renderização do quadro |
+| `graficos.h` | Camada gráfica de alto nível: carga de imagens, _sprites_, _tilemap_, HUD e polígonos 3D |
+| `driver.h` / `driver.S` | Interface C e implementação em _Assembly_ do _driver_ |
+| `hps_0.h` | Gerado pelo Quartus: endereços base dos PIOs (usado pelo `driver.S`) |
+| `stb_image.h` | Biblioteca de terceiros para ler PNG |
+| `imagem_sprite.h` | Versão **antiga** das funções de carga e de desenho 3D. Nenhum arquivo o inclui (ver [Limitações](#limitações-e-funcionalidades-não-atendidas)) |
+
+A hierarquia de _includes_ é `jogo.c` → `entrada.h`, `mapa.h` → `graficos.h` → `driver.h`, e `entidades.h` usa todos. As funções são `static` dentro dos `.h`, ou seja, o jogo é compilado como **uma única unidade** (`jogo.c` + `driver.S`).
+
+### `jogo.c` e `jogo_tipos.h`
+
+O `jogo.c` executa, em ordem: `inicializar_hardware_graficos()`, `entrada_iniciar()`, `reiniciar_jogo()` e o laço principal. No encerramento, chama `limpar_sprites_dinamicos()`, `entrada_parar()` e `encerrar_hardware_graficos()`.
+
+O `jogo_tipos.h` define as estruturas que guardam o estado do jogo:
+
+| Estrutura | O que guarda |
+|:--------------:|:------|
+| `Jogador` | Posição, vidas, invulnerabilidade, _flags_ de inventário (`tem_chave`, `tem_espada`, `tem_diamante`, `tem_cajado`, `cajado_aprimorado`, `moedas_coletadas`), _flags_ dos portões e estado de animação |
+| `Aranha` | Posição, `hp`, tipo visual, direção, temporizador da IA, _stun_ e item que dropa |
+| `Bau` | Posição, se está aberto e o conteúdo (`BAU_ESPADA` ou `BAU_VIDA`) |
+| `ItemDrop` | Posição e tipo (`ITEM_CHAVE`, `ITEM_DIAMANTE`, `ITEM_MOEDA`) |
+| `Projetil` | Posição e velocidade em _subpixels_ (16 = 1 pixel), se é aprimorado e contador de vida |
+| `EstadoMapa` | `rows`, `cols`, a matriz `tiles[64][128]` com os ids dos _tiles_, até 10 aranhas, 4 baús e 6 itens |
+| `Caixa` | Retângulo `x, y, w, h` usado nas colisões |
+
+Constantes principais: `VEL_JOGADOR = 2`, `VIDAS_INICIAIS = 3`, `MAX_VIDAS = 6`, `INVULN_FRAMES = 45`, `MAX_PROJETEIS = 8`, `PROJ_VIDA_FRAMES = 45`.
+
+### Entrada de periféricos (`entrada.h`)
+
+A leitura roda na _thread_ `entrada_thread_fn`, que faz `poll()` com tempo limite de 15 ms sobre as fontes abaixo:
+
+- **Terminal (stdin em modo _raw_):** útil por SSH. Cada tecla (`w a s d j k` e espaço) guarda o instante da última leitura e é considerada **pressionada por 140 ms** (`HOLD_TERMINAL_MS`). `q` e `Ctrl+C` ativam `sair`.
+- **`/dev/input/event*` (_evdev_):** o código abre **todos** os dispositivos `event*` (até 16) e lê eventos `EV_KEY` (teclas e botões, com o estado real) e `EV_REL` (movimento do mouse, acumulado em `dx` e `dy`). `Esc` e `Q` ativam `sair`.
+
+Os dados compartilhados ficam na estrutura `Entrada`, protegida por _mutex_. A função `entrada_ler()` copia o estado para um `Snapshot` e **zera** os cliques e o movimento acumulado do mouse, de modo que cada clique é contado uma única vez. Um `Snapshot` contém `w a s d j k`, `esq`, `dir`, `espaco`, os cliques acumulados, `dx`, `dy` e `sair`.
+
+| Função | Entrada | Processamento | Saída |
+|:--------------:|:------|:------|:------|
+| `entrada_iniciar` | `Entrada` | Coloca o terminal em modo _raw_, abre os _evdev_ e cria a _thread_ | 0 ou -1 |
+| `entrada_ler` | `Entrada` | Copia o estado sob _mutex_ e zera os acumuladores | `Snapshot` |
+| `entrada_parar` | `Entrada` | Encerra a _thread_, restaura o terminal e fecha os descritores | — |
+
+A leitura do **acelerômetro não existe** no código.
+
+### Mapas e colisão (`mapa.h`)
+
+- `ler_csv_mapa`: lê um CSV exportado do Tiled (`../tile_maps/`) para a matriz `tiles`, mantendo só os 8 bits menos significativos do id.
+- `tile_solido`: define quais ids de _tile_ bloqueiam o movimento (por exemplo ids menores que 10, grades, pedras, portões e terra).
+- `posicao_bloqueada`: testa se uma caixa (jogador ou aranha) encosta em _tile_ sólido ou nos limites do mapa; no Lobby, também testa o portão da direita fechado.
+- `colide_aabb`: colisão entre dois retângulos.
+- `preencher_retangulo_tiles`: usada para **abrir portões**, trocando uma região de _tiles_ pelo id `52` (passável).
+- `atualizar_viewport_hardware`: envia ao coprocessador a janela de 40×30 _tiles_ visível pela câmera. Ela compara cada _tile_ com o `shadow_tilemap` (cópia do que já está no hardware) e só chama `enviar_bg_info` quando o id mudou. Ao trocar de mapa ou abrir um portão, a atualização é forçada e os 1200 _tiles_ são reenviados.
+
+### Lógica do jogo (`entidades.h`)
+
+O `ContextoJogo` guarda o estado inteiro da partida: `mapas[5]`, `mapa_atual_id`, o `Jogador`, os `projs[8]`, a câmera (`cam_x`, `cam_y`), `pontuacao`, `fps_atual`, a mira (`mira_sx`, `mira_sy`) e os temporizadores de golpe e de disparo. A função `atualizar_frame_jogo` chama, nesta ordem:
+
+| Função | Entrada | O que processa |
+|:--------------:|:------|:------|
+| `atualizar_movimento_e_mira` | `Snapshot` | Aplica `WASD` com colisão por eixo, anima o passo, recalcula a câmera (margens de 64×48 px, alinhada a múltiplos de 8), atualiza o fundo e move a mira |
+| `atualizar_ataque_espada` | mira em coordenadas do mundo | Calcula a direção do golpe, cria a caixa de acerto (alcance 12 sem espada e 16 com espada), aplica dano e _stun_ |
+| `atualizar_cajado_e_projeteis` | mira | Dispara projéteis, move-os, testa paredes e aranhas e abre o portão da direita com o tiro aprimorado |
+| `atualizar_baus_e_itens` | `Snapshot` | Abre baús (botão direito) e coleta itens, somando pontos |
+| `atualizar_aranhas` | — | IA de perseguição ou andar aleatório, colisão com o jogador, dano e reinício com 0 vidas |
+| `verificar_transicoes_e_portoes` | posição | Abre portões, troca de mapa (`entrar_no_mapa`) e dispara as animações 3D |
+
+Depois, `renderizar_frame_jogo` decide qual _sprite_ vai em cada camada e chama `desenhar_sprite_mundo` (converte coordenadas do mundo para a tela, esconde o que está fora e envia `enviar_sprite_info` + `enviar_sprite_config`) ou `desenhar_sprite_tela` (para a mira e o HUD).
+
+### Camada gráfica (`graficos.h`)
+
+- **Inicialização** (`inicializar_hardware_graficos`): `abrir_memoria()`, `enviar_reset()`, esconde as 64 camadas, `carregar_tiles_do_tsx()` e `carregar_todos_sprites()`.
+- **Carga de imagens:** `carregar_tile_8x8_no_alpha` e `carregar_sprite_png` leem o PNG com `stb_image`, convertem cada pixel para **RGB332** (8 bits) com `converter_para_8bits` e gravam byte a byte com `enviar_escrita_mem`. Nos _sprites_, o valor `0x00` significa **transparente** (alfa menor que 128); por isso o preto puro é trocado por `0x01`. Os _tiles_ vêm do arquivo `.tsx` do Tiled (até 256) e os _sprites_ ocupam 32 dos 64 _slots_ (21 _sprites_ do jogo, os dígitos 0–9 e a letra `P`).
+- **Camadas de _sprite_:** o `enum` de `graficos.h` reserva as camadas 0–7 para a pontuação, 8 para a mira, 9 para o jogador, 10 para o golpe, 11–16 para as vidas, 17–20 para os baús, 21–28 para os itens, 29–36 para os projéteis e 39–48 para as aranhas.
+- **Polígonos 3D:** `desenhar_espada3d` e `desenhar_coracao3d` rodam um modelo em torno do eixo Y usando ponto fixo (tabela de seno de 5 em 5 graus, sem `float`). `cr_proj` projeta cada ponto, `ordenar_horario` ordena os 4 vértices em sentido horário e `enviar_poligono` envia os vértices (`enviar_pol_info`) e a configuração (`enviar_pol_config`).
+- **HUD:** `desenhar_pontuacao_hud` escreve `P` e os dígitos da pontuação com _sprites_ de 16×16 na parte superior esquerda da tela.
+
+#  Manual do Usuário e Validação Experimental
+
+##  Requisitos e Fluxo de Programação na FPGA
 
 - **Hardware:** Placa **DE1-SoC** (Cyclone V `5CSEMA5F31C6`) com Linux embarcado no HPS, cabo USB-Blaster conectado ao PC e monitor VGA conectado à placa.
 - **Software:** **Quartus Prime** (compilado com a versão `25.1std.0`) para síntese/gravação do hardware e compilador `gcc` (nativo no ARM/Linux da placa ou *cross-compiler* `arm-linux-gnueabihf-gcc`).
@@ -376,8 +521,9 @@ Abaixo estão descritos **ambos os limites** (o **limite da palavra/campo no `dr
   1. Abra o projeto [soc_system.qsf](QuartusProject/soc_system.qsf) (entidade *top-level* `ghrd_top`).
   2. Caso altere algum arquivo `.v`, execute **Compile Design** (o projeto utiliza [sprites.mif](QuartusProject/sprites.mif) para carga inicial de `RamDinamicaSprt`).
   3. Abra o **Programmer**, selecione o arquivo gerado [soc_system.sof](QuartusProject/output_files/soc_system.sof) e clique em **Start** para programar a FPGA.
+ 
 
-## 2.2 Compilação e Execução do Driver e da Aplicação de Teste
+##  Compilação e Execução do Driver e da Aplicação de Teste
 
 Na pasta [Jogo-Raposo-Pegue&Driver/bin](Jogo-Raposo-Pegue&Driver/bin) na placa DE1-SoC (com Linux rodando no HPS):
 
@@ -389,7 +535,7 @@ sudo ./jogo
 
 > É necessário executar com `sudo` porque `abrir_memoria()` em [driver.S](Jogo-Raposo-Pegue&Driver/bin/driver.S) abre `/dev/mem` para mapear os `2 MB` da ponte HPS-FPGA (`0xFF200000`). Caso queira linkar o *driver* a qualquer outra aplicação C própria, basta incluir [driver.h](Jogo-Raposo-Pegue&Driver/bin/driver.h) e compilar junto com `driver.S`.
 
-## 2.3 Testes Planejados e Resultados Observados
+##  Testes Planejados e Resultados Observados
 
 Para comprovar em hardware o funcionamento das duas novidades desta versão — a **instrução `000` (`WRMEM`)** e a **expansão para 10 polígonos** — além dos recursos base da ISA, foram executados testes integrados diretamente pelo sistema completo ([jogo.c](Jogo-Raposo-Pegue&Driver/bin/jogo.c) + [graficos.h](Jogo-Raposo-Pegue&Driver/bin/graficos.h)) e testes visuais de camada/geometria:
 
@@ -409,3 +555,7 @@ Para comprovar em hardware o funcionamento das duas novidades desta versão — 
      - Polígonos sobre *sprites* (`layer = 1`): [toggle_layer_sprite_embaixo.jpg](Imagens/toggle_layer_sprite_embaixo.jpg)
      - Modo trapézio ativo (`trapezio = 1`): [trapezio_ligado.jpg](Imagens/trapezio_ligado.jpg)
      - Cenas combinadas de teste: [teste1.jpg](Imagens/teste1.jpg), [teste2.jpg](Imagens/teste2.jpg) e [teste3.jpg](Imagens/teste3.jpg).
+    
+# Conclusão
+
+O sistema evoluiu de um menu de teste, que enviava uma instrução por vez, para um jogo completo que usa os três motores do coprocessador: _tilemap_ para o cenário, _sprites_ para os personagens e a interface e polígonos para as animações 3D. O jogo cumpre os requisitos de usar teclado e mouse, ter pontuação, rodar no ARM com Linux, enviar todos os comandos gráficos apenas pelo _driver_, sem desenhar pixels diretamente e possuir telas de abertura, pausa e fim de jogo.
