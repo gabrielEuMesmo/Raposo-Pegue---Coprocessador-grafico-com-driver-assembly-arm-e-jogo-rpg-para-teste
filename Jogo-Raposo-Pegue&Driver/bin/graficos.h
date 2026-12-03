@@ -56,21 +56,42 @@ enum {
     SPR_DIAMANTE     = 17,
     SPR_MOEDA        = 18,
     SPR_CORACAO_HUD  = 19,
-    SPR_PORTAO_BLOQ  = 20
+    SPR_ESQ_BAIXO_0  = 20,
+    SPR_MESA         = 48,  /* mesa.png */
+    SPR_GUARDA_SOL   = 49,  /* guarda sol.png */
+    SPR_COCO         = 50,  /* agua de coco(2).png */
+    SPR_ABO_BAIXO_0  = 51,  /* abobora0.png (frente frame 0)   */
+    SPR_ABO_BAIXO_1  = 52,  /* abobora1.png (frente frame 1)   */
+    SPR_ABO_DIR_0    = 53,  /* abobora2.png (direita frame 0)  */
+    SPR_ABO_DIR_1    = 54,  /* abobora3.png (direita frame 1)  */
+    SPR_ABO_ESQ_0    = 55,  /* abobora4.png (esquerda frame 0) */
+    SPR_ABO_ESQ_1    = 56,  /* abobora5.png (esquerda frame 1) */
+    SPR_ABO_CIMA_0   = 57,  /* abobora6.png (costas frame 0)   */
+    SPR_ABO_CIMA_1   = 58,  /* abobora7.png (costas frame 1)   */
+    SPR_ESQ_BAIXO_1  = 59,  /* esqueleto05.png */
+    SPR_ESQ_LADO_0   = 60,  /* esqueleto06.png */
+    SPR_ESQ_LADO_1   = 61,  /* esqueleto07.png */
+    SPR_ESQ_CIMA_0   = 62,  /* esqueleto10.png */
+    SPR_ESQ_CIMA_1   = 63   /* esqueleto11.png */
 };
 
-/* Alocacao das 64 camadas de hardware de sprites (0..63) */
+
+/* Alocacao das 64 camadas de hardware de sprites (0..63)
+ * Prioridade: camada 0 fica no topo; camadas maiores ficam por baixo. */
 enum {
-    CAM_PONTUACAO_0  = 0,   /* 0 .. 7   (texto de pontuacao, fica por baixo) */
-    CAM_MIRA         = 8,
-    CAM_JOGADOR      = 9,
-    CAM_GOLPE        = 10,
-    CAM_HUD_VIDA_0   = 11,  /* 11 .. 16 (ate 6 coracoes) */
-    CAM_BAU_0        = 17,  /* 17 .. 20 */
-    CAM_ITEM_0       = 21,  /* 21 .. 28 */
-    CAM_PROJ_0       = 29,  /* 29 .. 36 (8 projeteis) */
-    CAM_PORTAO_0     = 37,  /* 37 .. 38 (sem uso) */
-    CAM_ARANHA_0     = 39   /* 39 .. 48 (ate 10 inimigos) */
+    CAM_MIRA         = 0,   /* 0        (mira sempre no topo) */
+    CAM_HUD_VIDA_0   = 1,   /* 1 .. 6   (ate 6 coracoes acima do player) */
+    CAM_PONTUACAO_0  = 7,   /* 7 .. 14  (ate 8 caracteres de pontuacao) */
+    CAM_GOLPE        = 15,  /* 15       */
+    CAM_JOGADOR      = 16,  /* 16       (player abaixo do HUD) */
+    CAM_PROJ_0       = 17,  /* 17 .. 24 (8 projeteis) */
+    CAM_BAU_0        = 25,  /* 25 .. 28 (4 baus) */
+    CAM_ITEM_0       = 29,  /* 29 .. 34 (6 itens) */
+    CAM_PORTAO_0     = 35,  /* 35 .. 36 (sem uso) */
+    CAM_ARANHA_0     = 37,   /* 37 .. 46 (ate 10 inimigos) */
+    CAM_FINAL_COCO      = 61,  /* camada menor: desenha o coco por cima da mesa */
+    CAM_FINAL_MESA      = 62,  /* mesa */
+    CAM_FINAL_GUARDASOL = 63   /* guarda-sol ao lado da mesa */
 };
 
 /* Vertice 2D projetado para o motor de poligonos da FPGA */
@@ -270,7 +291,23 @@ static int carregar_todos_sprites(void) {
     if (carregar_sprite_seguro(SPR_DIAMANTE,     "diamante.png",              "chave.png") != 0)              return -1;
     if (carregar_sprite_seguro(SPR_MOEDA,        "moeda.png",                 "chave.png") != 0)              return -1;
     if (carregar_sprite_seguro(SPR_CORACAO_HUD,  "coracao.png",               NULL) != 0)                     return -1;
-    if (carregar_sprite_seguro(SPR_PORTAO_BLOQ,  "bauFrente.png",             NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ESQ_BAIXO_0,  "esqueleto04.png",           NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ESQ_BAIXO_1,  "esqueleto05.png",           NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ESQ_LADO_0,   "esqueleto06.png",           NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ESQ_LADO_1,   "esqueleto07.png",           NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ESQ_CIMA_0,   "esqueleto10.png",           NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ESQ_CIMA_1,   "esqueleto11.png",           NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_BAIXO_0,  "abobora0.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_BAIXO_1,  "abobora1.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_DIR_0,    "abobora2.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_DIR_1,    "abobora3.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_ESQ_0,    "abobora4.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_ESQ_1,    "abobora5.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_CIMA_0,   "abobora6.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_ABO_CIMA_1,   "abobora7.png",              NULL) != 0)                     return -1;
+    if (carregar_sprite_seguro(SPR_MESA,       "mesa.png",            NULL) != 0)               return -1;
+    if (carregar_sprite_seguro(SPR_GUARDA_SOL, "guarda sol.png",      "guarda_sol.png") != 0)   return -1;
+    if (carregar_sprite_seguro(SPR_COCO,       "agua de coco(2).png", "agua_de_coco.png") != 0) return -1;
 
 /* Carrega apenas os digitos '0'..'9' nos slots 21..30 */
     for (g = 24; g < 34; g++) {
@@ -438,7 +475,26 @@ static int inicializar_hardware_graficos(void) {
 }
 
 static void encerrar_hardware_graficos(void) {
+    char caminho[256];
+    int r, c, i;
+
     limpar_sprites_dinamicos();
+
+    /* Esconde todos os poligonos ativos */
+    for (i = 0; i < 10; i++) {
+        enviar_pol_config((uint32_t)i, 0, 0, 0);
+    }
+
+    /* Garante que azul.png esteja no tile 145 e preenche os 30x40 tiles da tela */
+    snprintf(caminho, sizeof(caminho), "%s/azul.png", DIR_TILES);
+    if (carregar_tile_8x8_no_alpha(145, caminho) == 0) {
+        for (r = 0; r < (TELA_H / 8); r++) {
+            for (c = 0; c < (TELA_W / 8); c++) {
+                enviar_tile_hardware(r, c, 145);
+            }
+        }
+    }
+
     fechar_memoria();
 }
 

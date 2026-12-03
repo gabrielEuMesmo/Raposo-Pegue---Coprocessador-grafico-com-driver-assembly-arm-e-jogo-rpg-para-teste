@@ -16,6 +16,12 @@
 #define CAM_MARGEM_X 64
 #define CAM_MARGEM_Y 48
 
+enum {
+    FIM_NENHUM  = 0,
+    FIM_MORTE   = 1,
+    FIM_VITORIA = 2
+};
+
 typedef struct {
     EstadoMapa mapas[TOTAL_MAPAS];
     MapaID     mapa_atual_id;
@@ -27,6 +33,7 @@ typedef struct {
 
     int fps_atual;
     int pontuacao;
+    int motivo_fim;
 
     
 
@@ -145,7 +152,7 @@ static int preparar_todos_mapas(ContextoJogo *ctx) {
         };
         for (i = 0; i < qtd; i++) {
             TipoItem drop = (i == aranha_chave) ? ITEM_CHAVE : ITEM_NENHUM;
-            spawn_aranha(m, i, coords[i][0], coords[i][1], 2, 0, drop);
+            spawn_aranha(m, i, coords[i][0], coords[i][1], 2, 0, drop); /* <-- tem que ser 0 */
         }
         m->inicializado = 1;
     }
@@ -158,7 +165,7 @@ if (ler_csv_mapa(&ctx->mapas[MAPA_FASE1], "fase1.csv", 40, 50) != 0) return -1;
         int aranha_diamante = rand() % qtd;
         int coords[6][2] = {
             {112, 128}, {248, 80},  {296, 176},
-            {160, 240}, {200, 136}, {328, 96}
+            {112, 150}, {200, 136}, {328, 96}
         };
         for (i = 0; i < qtd; i++) {
             TipoItem drop = (i == aranha_diamante) ? ITEM_DIAMANTE : ITEM_NENHUM;
@@ -189,14 +196,18 @@ if (ler_csv_mapa(&ctx->mapas[MAPA_FASE1], "fase1.csv", 40, 50) != 0) return -1;
     }
 
     /* Portao da DIREITA do Lobby -> fase3.csv (60x80, com portao magico) */
+    /* Portao da DIREITA do Lobby -> fase3.csv (60x80, com portao magico) */
     if (ler_csv_mapa(&ctx->mapas[MAPA_FASE2], "fase3.csv", 60, 80) != 0) return -1;
     {
         EstadoMapa *m = &ctx->mapas[MAPA_FASE2];
-        int qtd = 9;
-        int coords[9][2] = {
+        int qtd = 14; /* <-- aumente para o novo total de aranhas */
+        int coords[14][2] = {
             {160, 136}, {240, 180}, {360, 120},
             {472, 160}, {536, 232}, {420, 320},
-            {280, 340}, {120, 400}, {496, 400}
+            {280, 340}, {120, 400}, {496, 400},
+            /* Novas aranhas: */
+            {200, 260}, {420, 220}, {440, 240},
+            {180, 463}, {320, 400}
         };
         int sorteados[3] = {-1, -1, -1};
         int s_cnt = 0;
@@ -236,6 +247,10 @@ static void entrar_no_mapa(ContextoJogo *ctx, MapaID destino, int spawn_x, int s
         ctx->projs[i].ativo = 0;
 
     limpar_sprites_dinamicos();
+
+    if (destino == MAPA_FINAL) {
+        carregar_sprite_seguro(SPR_MESA, "mesa.png", NULL);
+    }
 
     calcular_camera(ctx, &cam_x, &cam_y);
     atualizar_viewport_hardware(&ctx->mapas[ctx->mapa_atual_id], cam_x, cam_y, 1);
@@ -566,10 +581,8 @@ static void atualizar_aranhas(ContextoJogo *ctx) {
         if (jog->invuln == 0 && colide_aabb(hb_jog, hb_ar)) {
             jog->vidas--;
             jog->invuln = INVULN_FRAMES;
-            printf("  Ai! Voce levou dano! Vidas restantes: %d\n", jog->vidas);
             if (jog->vidas <= 0) {
-                if (reiniciar_jogo(ctx) == 0) {
-                }
+                ctx->motivo_fim = FIM_MORTE;
                 return;
             }
         }
@@ -604,7 +617,7 @@ static void verificar_transicoes_e_portoes(ContextoJogo *ctx, Entrada *in,
                 jog->tem_cajado           = 1;
                 jog->usando_cajado_visual = 1;
                 ctx->pontuacao += 500;
-                preencher_retangulo_tiles(m, 13, 15, 0, 4, 23);
+                preencher_retangulo_tiles(m, 13, 15, 0, 4, 52);
                 atualizar_viewport_hardware(m, cam_x, cam_y, 1);
                 printf("  [LOBBY] Diamante usado! Voce ganhou o CAJADO!\n");
             }
@@ -625,7 +638,7 @@ static void verificar_transicoes_e_portoes(ContextoJogo *ctx, Entrada *in,
             && jog->y >= 27 * TILE_SIZE) {
             Snapshot descartar;
             ctx->pontuacao += 1000;
-            entrar_no_mapa(ctx, MAPA_FINAL, 152, 48);
+            entrar_no_mapa(ctx, MAPA_FINAL, 152, 0);
             animar_coracao_3d();
             entrada_ler(in, &descartar);
             return;
@@ -661,6 +674,12 @@ static void verificar_transicoes_e_portoes(ContextoJogo *ctx, Entrada *in,
         return;
     }
 }
+    else if (ctx->mapa_atual_id == MAPA_FINAL) {
+        if (jog->y >= 104) {
+            ctx->motivo_fim = FIM_VITORIA;
+            return;
+        }
+    }
 }
 
 static void atualizar_frame_jogo(ContextoJogo *ctx, Entrada *in, const Snapshot *snap) {
@@ -728,11 +747,38 @@ static void renderizar_frame_jogo(const ContextoJogo *ctx) {
 
     for (i = 0; i < MAX_ARANHAS; i++) {
         if (m->aranhas[i].ativo) {
-            uint32_t spr_ar = (m->aranhas[i].tipo_visual == 0)
-                ? (ctx->anim_aranha_frame ? SPR_ARANHA1_1 : SPR_ARANHA1_0)
-                : (ctx->anim_aranha_frame ? SPR_ARANHA2_1 : SPR_ARANHA2_0);
+            uint32_t spr_ar;
+            uint32_t flipx = 0;
+
+            if (ctx->mapa_atual_id == MAPA_FASE2) {
+                if (m->aranhas[i].dir_x > 0) {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ESQ_LADO_1 : SPR_ESQ_LADO_0;
+                    flipx  = 1;
+                } else if (m->aranhas[i].dir_x < 0) {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ESQ_LADO_1 : SPR_ESQ_LADO_0;
+                } else if (m->aranhas[i].dir_y < 0) {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ESQ_CIMA_1 : SPR_ESQ_CIMA_0;
+                } else {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ESQ_BAIXO_1 : SPR_ESQ_BAIXO_0;
+                }
+            } else if (ctx->mapa_atual_id == MAPA_FASE3) {
+                if (m->aranhas[i].dir_x > 0) {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ABO_DIR_1 : SPR_ABO_DIR_0;
+                } else if (m->aranhas[i].dir_x < 0) {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ABO_ESQ_1 : SPR_ABO_ESQ_0;
+                } else if (m->aranhas[i].dir_y < 0) {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ABO_CIMA_1 : SPR_ABO_CIMA_0;
+                } else {
+                    spr_ar = ctx->anim_aranha_frame ? SPR_ABO_BAIXO_1 : SPR_ABO_BAIXO_0;
+                }
+            } else if (m->aranhas[i].tipo_visual == 0) {
+                spr_ar = ctx->anim_aranha_frame ? SPR_ARANHA1_1 : SPR_ARANHA1_0;
+            } else {
+                spr_ar = ctx->anim_aranha_frame ? SPR_ARANHA2_1 : SPR_ARANHA2_0;
+            }
+
             desenhar_sprite_mundo(CAM_ARANHA_0 + (uint32_t)i, spr_ar,
-                                  m->aranhas[i].x, m->aranhas[i].y, cam_x, cam_y, 0, 0);
+                                  m->aranhas[i].x, m->aranhas[i].y, cam_x, cam_y, flipx, 0);
         } else {
             esconder_sprite(CAM_ARANHA_0 + (uint32_t)i);
         }
@@ -752,7 +798,22 @@ static void renderizar_frame_jogo(const ContextoJogo *ctx) {
     else
         desenhar_sprite_mundo(CAM_JOGADOR, spr_jog,
                               jog->x, jog->y, cam_x, cam_y, (uint32_t)jog->flipx, 0);
+    if (ctx->mapa_atual_id == MAPA_FINAL) {
+        int mesa_x   = 240;
+        int mesa_y   = 152;
+        int coco_x   = mesa_x;        /* centralizado na largura da mesa */
+        int coco_y   = mesa_y - 13;    /* apoiado sobre o tampo da mesa */
+        int guarda_x = mesa_x - 18;   /* guarda-sol posicionado ao lado esquerdo */
+        int guarda_y = mesa_y - 6;
 
+        desenhar_sprite_mundo(CAM_FINAL_COCO,      SPR_COCO,       coco_x,   coco_y,   cam_x, cam_y, 0, 0);
+        desenhar_sprite_mundo(CAM_FINAL_MESA,      SPR_MESA,       mesa_x,   mesa_y,   cam_x, cam_y, 0, 0);
+        desenhar_sprite_mundo(CAM_FINAL_GUARDASOL, SPR_GUARDA_SOL, guarda_x, guarda_y, cam_x, cam_y, 0, 0);
+    } else {
+        esconder_sprite(CAM_FINAL_COCO);
+        esconder_sprite(CAM_FINAL_MESA);
+        esconder_sprite(CAM_FINAL_GUARDASOL);
+    }
     desenhar_sprite_tela(CAM_MIRA, SPR_MIRA, ctx->mira_sx, ctx->mira_sy);
 
     for (i = 0; i < MAX_VIDAS; i++) {

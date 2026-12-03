@@ -15,6 +15,9 @@
 #include "mapa.h"
 #include "graficos.h"
 #include "entidades.h"
+#include "menu.h"
+#include "menu_final.h"
+#include "menu_pause.h"
 
 static long long agora_ns(void) {
     struct timespec ts;
@@ -32,11 +35,19 @@ int main(void) {
         return 1;
     }
 
+    enviar_toggle_layer(0);
+
     Entrada in;
     if (entrada_iniciar(&in) != 0) {
         fprintf(stderr, "Erro ao iniciar captura de entrada.\n");
         encerrar_hardware_graficos();
         return 1;
+    }
+
+    if (executar_menu(&in) == MENU_SAIR) {
+        entrada_parar(&in);
+        encerrar_hardware_graficos();
+        return 0;
     }
 
     ContextoJogo ctx;
@@ -54,8 +65,53 @@ int main(void) {
         entrada_ler(&in, &snap);
         if (snap.sair) break;
 
+        if (snap.clicks_p > 0) {
+            int acao = executar_menu_pause(&in);
+
+            if (acao == MENU_PAUSE_SAIR) {
+                break;
+            }
+            if (acao == MENU_PAUSE_INICIO) {
+                if (executar_menu(&in) == MENU_SAIR) {
+                    break;
+                }
+                if (reiniciar_jogo(&ctx) != 0) {
+                    break;
+                }
+                entrada_ler(&in, &snap);
+                t_fps_ini = agora_ns();
+                frames_cont = 0;
+                continue;
+            }
+
+            /* MENU_PAUSE_VOLTAR: restaura o mapa atual e continua de onde parou */
+            atualizar_viewport_hardware(&ctx.mapas[ctx.mapa_atual_id],
+                                        ctx.cam_x, ctx.cam_y, 1);
+            renderizar_frame_jogo(&ctx);
+            entrada_ler(&in, &snap);
+            t_fps_ini = agora_ns();
+            frames_cont = 0;
+            continue;
+        }
+
         atualizar_frame_jogo(&ctx, &in, &snap);
         renderizar_frame_jogo(&ctx);
+
+        if (ctx.motivo_fim != FIM_NENHUM) {
+            if (executar_menu_final(&in, ctx.pontuacao, ctx.motivo_fim) == MENU_FINAL_SAIR) {
+                break;
+            }
+            if (executar_menu(&in) == MENU_SAIR) {
+                break;
+            }
+            if (reiniciar_jogo(&ctx) != 0) {
+                break;
+            }
+            entrada_ler(&in, &snap);
+            t_fps_ini = agora_ns();
+            frames_cont = 0;
+            continue;
+        }
 
         frames_cont++;
         long long agora = agora_ns();

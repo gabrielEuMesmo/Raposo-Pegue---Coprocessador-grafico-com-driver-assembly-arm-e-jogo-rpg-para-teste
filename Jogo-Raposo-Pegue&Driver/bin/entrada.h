@@ -40,9 +40,9 @@ typedef struct {
     /* Estado real das teclas via /dev/input/event* */
     int             k_w, k_a, k_s, k_d, k_j, k_k, k_espaco;
 
-    /* Estado dos botoes e acumuladores de cliques / movimento do mouse */
+   /* Estado dos botoes e acumuladores de cliques / movimento do mouse */
     int             b_esq, b_dir;
-    int             clicks_esq, clicks_dir, clicks_espaco;
+    int             clicks_esq, clicks_dir, clicks_espaco, clicks_p;
     int             dx, dy;
     int             sair;
 } Entrada;
@@ -50,7 +50,7 @@ typedef struct {
 typedef struct {
     int w, a, s, d, j, k;
     int esq, dir, espaco;
-    int clicks_esq, clicks_dir, clicks_espaco;
+    int clicks_esq, clicks_dir, clicks_espaco, clicks_p;
     int dx, dy;
     int sair;
 } Snapshot;
@@ -125,7 +125,9 @@ static void *entrada_thread_fn(void *arg) {
                         else if (c == ' ') {
                             in->t_espaco = agora;
                             in->clicks_espaco++;
-                        } else if (c == 'q' || c == 'Q' || c == 3) {
+                        } else if (c == 'p' || c == 'P' || c == 27) {
+                            in->clicks_p++;
+                        } else if (c == 3) {
                             in->sair = 1;
                         }
                     }
@@ -171,9 +173,9 @@ static void *entrada_thread_fn(void *arg) {
                             in->b_dir = val;
                             if (ev.value == 1) in->clicks_dir++;
                             break;
+                        case KEY_P:
                         case KEY_ESC:
-                        case KEY_Q:
-                            if (ev.value == 1) in->sair = 1;
+                            if (ev.value == 1) in->clicks_p++;
                             break;
                         default:
                             break;
@@ -208,9 +210,9 @@ static int entrada_iniciar(Entrada *in) {
     }
     return 0;
 }
-
 static void entrada_ler(Entrada *in, Snapshot *out) {
     long long agora = entrada_agora_ms();
+    memset(out, 0, sizeof(*out));
     pthread_mutex_lock(&in->mtx);
 
     out->w      = in->k_w || ((agora - in->t_w) < HOLD_TERMINAL_MS);
@@ -226,6 +228,7 @@ static void entrada_ler(Entrada *in, Snapshot *out) {
     out->clicks_esq    = in->clicks_esq;
     out->clicks_dir    = in->clicks_dir;
     out->clicks_espaco = in->clicks_espaco;
+    out->clicks_p      = in->clicks_p;
     out->dx            = in->dx;
     out->dy            = in->dy;
     out->sair          = in->sair;
@@ -233,6 +236,7 @@ static void entrada_ler(Entrada *in, Snapshot *out) {
     in->clicks_esq    = 0;
     in->clicks_dir    = 0;
     in->clicks_espaco = 0;
+    in->clicks_p      = 0;
     in->dx            = 0;
     in->dy            = 0;
 

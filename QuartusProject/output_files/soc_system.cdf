@@ -6,7 +6,7 @@ JedecChain;
 	P ActionCode(Ign)
 		Device PartName(SOCVHPS) MfrSpec(OpMask(0));
 	P ActionCode(Cfg)
-		Device PartName(5CSEMA5F31) Path("/home/aluno/Downloads/10-20261111T164139Z-1-001/29_10/CoprocessadorGraficoFase2-main/QuartusProject/output_files/") File("soc_system.sof") MfrSpec(OpMask(1));
+		Device PartName(5CSEMA5F31) Path("/home/gabs/Downloads/CoprocessadorGraficoFase2-main-20261202T234351Z-1-001/CoprocessadorGraficoFase2-main/QuartusProject/output_files/") File("soc_system.sof") MfrSpec(OpMask(1));
 
 ChainEnd;
 

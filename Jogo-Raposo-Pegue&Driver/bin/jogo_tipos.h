@@ -9,7 +9,7 @@
 #define MAX_MAPA_ROWS    64
 #define MAX_MAPA_COLS    128
 
-#define MAX_ARANHAS      10
+#define MAX_ARANHAS      20
 #define MAX_BAUS         4
 #define MAX_ITENS        6
 #define MAX_PROJETEIS    8
