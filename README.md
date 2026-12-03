@@ -10,6 +10,34 @@ O sistema funciona em três camadas: o jogo em C (regras, entrada e câmera), o 
 
 ---
 
+## Sumário
+
+- [O Jogo e o Produto Final](#o-jogo-e-o-produto-final)
+  - [História e objetivo](#história-e-objetivo)
+  - [Como uma partida funciona](#como-uma-partida-funciona)
+  - [Telas do jogo](#telas-do-jogo)
+  - [Pontuação](#pontuação)
+  - [Mapas, inimigos e dificuldade](#mapas-inimigos-e-dificuldade)
+  - [Requisitos do Projeto](#requisitos-do-projeto)
+- [Manual do Sistema](#manual-do-sistema)
+  - [Visão Geral e Breve Recapitulação dos Motores](#visão-geral-e-breve-recapitulação-dos-motores)
+  - [Arquitetura Geral e Fluxo de Dados](#arquitetura-geral-e-fluxo-de-dados)
+  - [Expansão do Rasterizador de Polígonos: de 4 para 10 Polígonos](#expansão-do-rasterizador-de-polígonos-de-4-para-10-polígonos)
+  - [Nova Instrução 000 (WRMEM): Caminho Completo no Hardware](#nova-instrução-000-wrmem-caminho-completo-no-hardware)
+  - [Análise de Recursos e Temporização (Cyclone V)](#análise-de-recursos-e-temporização-cyclone-v)
+  - [Especificação Atualizada da ISA](#especificação-atualizada-da-isa)
+  - [Resumo das Funções do Driver (driver.S)](#resumo-das-funções-do-driver-drivers)
+  - [Limites Detalhados de Todas as Funções do Driver](#limites-detalhados-de-todas-as-funções-do-driver)
+- [Aplicação C](#aplicação-c)
+  - [Blocos funcionais](#blocos-funcionais)
+- [Testes Planejados e Resultados Observados](#testes-planejados-e-resultados-observados)
+  - [Limitações Conhecidas e Funcionalidades Não Atendidas](#limitações-conhecidas-e-funcionalidades-não-atendidas)
+- [Compilação e Execução do Jogo Raposo, Pegue](#compilação-e-execução-do-jogo-raposo-pegue)
+  - [Requisitos e Fluxo de Programação na FPGA](#requisitos-e-fluxo-de-programação-na-fpga)
+  - [Compilação e Execução do Driver e do Jogo Raposo, Pegue](#compilação-e-execução-do-driver-e-do-jogo-raposo-pegue)
+  - [Controles do Jogo](#controles-do-jogo)
+- [Conclusão](#conclusão)
+
 # O Jogo e o Produto Final
 
 O jogo desenvolvido é um RPG de exploração, no qual o jogador controla um personagem que explora cinco áreas ligadas entre si (um _lobby_, três mapas e uma sala final), enfrenta inimigos (aranhas no Lobby e no Mapa 1, abóboras no Mapa 2 e esqueletos no Mapa 3), abre baús, coleta itens e destrava portões.
@@ -563,9 +591,45 @@ Os três arquivos seguem o mesmo roteiro e usam os três motores do coprocessado
 - Laço: a cada 16 ms o menu lê `entrada_ler` e detecta a borda de subida de W, S e J para mover a seta ou confirmar. Espaço também confirma.
 - Saída: ao fechar, o menu apaga _sprites_ e polígonos e zera `shadow_valido`, o que obriga o jogo a reenviar o _tilemap_ inteiro.
 
+#  Testes Planejados e Resultados Observados
+
+Para comprovar em hardware o funcionamento das duas novidades desta versão — a instrução `000` (`WRMEM`) e a expansão para 10 polígonos — além dos recursos base da ISA, foram executados testes integrados diretamente pelo sistema completo ([jogo.c](Jogo-Raposo-Pegue&Driver/bin/jogo.c) + [graficos.h](Jogo-Raposo-Pegue&Driver/bin/graficos.h)) e testes visuais de camada/geometria:
+
+1. Validação da Instrução `000` (`WRMEM`) para Tiles (`mem = 0`) e Sprites (`mem = 1`):
+   - Na inicialização (`inicializar_hardware_graficos`), `carregar_tiles_do_tsx` lê o arquivo de tileset e envia cada pixel de cada bloco `8 × 8` (`64` envios por *tile*) via `enviar_escrita_mem(..., MEM_DEST_TILE)` para preencher `ram_padroes`.
+   - Em seguida, `carregar_todos_sprites` carrega dezenas de arquivos PNG `16 × 16` (`256` envios por *sprite*, convertendo alfa `< 128` para `0x00`) via `enviar_escrita_mem(..., MEM_DEST_SPRITE)` para atualizar `RamDinamicaSprt` dinamicamente, sobrescrevendo o conteúdo inicial de `sprites.mif`.
+   - Resultado: Tanto os cenários compostos por *tiles* detalhados de `8 × 8` quanto todos os personagens, itens, inimigos e glifos de pontuação em *sprites* `16 × 16` passaram a ser exibidos corretamente na saída VGA sem necessidade de recompilação do hardware.
+
+2. Validação dos 10 Polígonos Simultâneos (`0–9`):
+   - A função `desenhar_espada3d` (executada em `animar_espada_3d_rapida`, por 65 quadros em rotação contínua) projeta 5 faces frontais/traseiras (camadas `0–4`) e 5 paredes laterais (camadas `5–9`), utilizando todas as 10 instâncias simultâneas do `motorPol` no modo trapézio (`trapezio = 1`).
+   - De forma complementar, `desenhar_coracao3d` utiliza 7 camadas simultâneas (`0–3` para faces e `4–6` para laterais).
+   - Resultado: Com o divisor `clkP4` (`25 MHz`) e o estágio registrador de polígonos em `motorVideoTop`, todos os 10 quadriláteros foram rasterizados simultaneamente a ~60 FPS sem cintilações ou falhas de preenchimento, validando o funcionamento do buffer duplo `polBuf → pol` e da prioridade `0 → 9`.
+
+3. Validação de Alternância de Camadas e Modo Trapézio (Registros Fotográficos):
+   - Os testes de sobreposição com `TGLAY` (`111`) e seleção de modo quadrilátero (`trapezio = 1`) comprovam a composição correta entre os três motores no *framebuffer* ping-pong:
+     - *Sprites* sobre polígonos (`layer = 0`): [toggle_layer_sprite_cima.jpg](Imagens/toggle_layer_sprite_cima.jpg)
+     - Polígonos sobre *sprites* (`layer = 1`): [toggle_layer_sprite_embaixo.jpg](Imagens/toggle_layer_sprite_embaixo.jpg)
+     - Modo trapézio ativo (`trapezio = 1`): [trapezio_ligado.jpg](Imagens/trapezio_ligado.jpg)
+     - Cenas combinadas de teste: [teste1.jpg](Imagens/teste1.jpg), [teste2.jpg](Imagens/teste2.jpg) e [teste3.jpg](Imagens/teste3.jpg).
+    
+## Limitações Conhecidas e Funcionalidades Não Atendidas
+
+### Funcionalidades não atendidas
+
+O Salvamento não foi implementado, ao escolher a opção MENU INICIAL na pausa ou ao terminar uma partida, todo o progresso é perdido e o jogo recomeça do Lobby.
+
+### Limitações do hardware
+
+O coprocessador usa 100% dos blocos DSP da FPGA (87 de 87) e 87% das ALMs com 10 polígonos em paralelo, sem haver folga para um décimo primeiro polígono nem para novos recursos aritméticos. Em relação aos polígonos, o jogo utiliza apenas os índices de polígono de 0 a 9 e os desenha apenas no modo quadrilátero.
+
+### Limitações do software em C
+
+Em relação ao comportamento e às limitações da aplicação em C, todas as instruções gráficas são transmitidas ao coprocessador por meio de um protocolo de _handshake_ bloqueante. Na carga inicial, o sistema grava um byte por instrução, totalizando cerca de 21,6 mil envios (referentes a 145 _tiles_ de 64 bytes e 48 sprites de 256 bytes); além disso, cada abertura de menu recarrega o _tile_ azul, as bordas e os caracteres. Durante a partida, apenas o _tilemap_ utiliza um _shadow buffer_ para enviar somente os _tiles_ que sofreram alteração — técnica também aplicada pela câmera, que redesenha a janela de 40 por 30 _tiles_ enviando apenas as diferenças em vez de usar a função de _scroll_ do hardware (fn = 1 da instrução BGINF). Os _sprites_ são reenviados a cada quadro, o que vincula a taxa de quadros à quantidade de instruções emitidas. De forma semelhante, as animações 3D de recompensa executadas ao abrir um baú ou entrar na Sala Final são bloqueantes: o laço principal fica interrompido por cerca de 1 a 1,2 segundo, período em que os inimigos permanecem imóveis e qualquer entrada digitada pelo jogador é descartada.
+No tratamento de periféricos, o mouse opera apenas via `/dev/input/event`. Quando o teclado é lido pelo terminal (como em conexões SSH), o comportamento de tecla pressionada é simulado mantendo o estado ativo por 140 ms após a última leitura, o que pode gerar pequenas falhas no início da repetição de movimento. Quanto à lógica de jogo, a inteligência artificial dos inimigos não implementa algoritmos de busca de caminho e a estrutura dos mapas mantém fixas no código as posições de portões, zonas de transição, inimigos e baús, exigindo alterações diretas em `entidades.h para modificar um cenário. Por fim, a exibição da pontuação no HUD consome 8 _sprites_ dedicados, distribuídos entre a letra "P", um espaço e até 6 números
+
 # Compilação e Execução do Jogo Raposo, Pegue
 
-## Requisitos e Fluxo de Programação na FPGA
+## Requisitos e Programação na FPGA
 
 - Placa DE1-SoC (Cyclone V `5CSEMA5F31C6`) com Linux embarcado no HPS, cabo USB-Blaster conectado ao PC e monitor VGA conectado à placa.
 - Quartus Prime (compilado com a versão `25.1std.0`) para síntese/gravação do hardware e compilador `gcc` (nativo no ARM/Linux da placa ou *cross-compiler* `arm-linux-gnueabihf-gcc`).
@@ -580,7 +644,7 @@ Na pasta [Jogo-Raposo-Pegue&Driver/bin](Jogo-Raposo-Pegue&Driver/bin) na placa D
 
 ```bash
 cd Jogo-Raposo-Pegue&Driver/bin
-gcc -O2 -o jogo jogo.c driver.S -lm
+gcc -O2 -o jogo jogo.c driver.S -lpthread -lrt -lm
 sudo ./jogo
 ```
 > É necessário executar com `sudo` porque `abrir_memoria()` em [driver.S](Jogo-Raposo-Pegue&Driver/bin/driver.S) abre `/dev/mem` para mapear os `2 MB` da ponte HPS-FPGA (`0xFF200000`). Caso queira linkar o *driver* a qualquer outra aplicação C própria, basta incluir [driver.h](Jogo-Raposo-Pegue&Driver/bin/driver.h) e compilar junto com `driver.S`.
@@ -606,27 +670,6 @@ Nos menus (inicial, pausa e derrota):
 - Na tela de vitória não há opções: ela volta sozinha ao menu inicial.
 
 Atenção: o teclado funciona tanto pelo terminal (SSH) quanto por teclado USB ligado na placa e o mouse só funciona se estiver ligado na placa.
-
-##  Testes Planejados e Resultados Observados
-
-Para comprovar em hardware o funcionamento das duas novidades desta versão — a instrução `000` (`WRMEM`) e a expansão para 10 polígonos — além dos recursos base da ISA, foram executados testes integrados diretamente pelo sistema completo ([jogo.c](Jogo-Raposo-Pegue&Driver/bin/jogo.c) + [graficos.h](Jogo-Raposo-Pegue&Driver/bin/graficos.h)) e testes visuais de camada/geometria:
-
-1. Validação da Instrução `000` (`WRMEM`) para Tiles (`mem = 0`) e Sprites (`mem = 1`):
-   - Na inicialização (`inicializar_hardware_graficos`), `carregar_tiles_do_tsx` lê o arquivo de tileset e envia cada pixel de cada bloco `8 × 8` (`64` envios por *tile*) via `enviar_escrita_mem(..., MEM_DEST_TILE)` para preencher `ram_padroes`.
-   - Em seguida, `carregar_todos_sprites` carrega dezenas de arquivos PNG `16 × 16` (`256` envios por *sprite*, convertendo alfa `< 128` para `0x00`) via `enviar_escrita_mem(..., MEM_DEST_SPRITE)` para atualizar `RamDinamicaSprt` dinamicamente, sobrescrevendo o conteúdo inicial de `sprites.mif`.
-   - Resultado: Tanto os cenários compostos por *tiles* detalhados de `8 × 8` quanto todos os personagens, itens, inimigos e glifos de pontuação em *sprites* `16 × 16` passaram a ser exibidos corretamente na saída VGA sem necessidade de recompilação do hardware.
-
-2. Validação dos 10 Polígonos Simultâneos (`0–9`):
-   - A função `desenhar_espada3d` (executada em `animar_espada_3d_rapida`, por 65 quadros em rotação contínua) projeta 5 faces frontais/traseiras (camadas `0–4`) e 5 paredes laterais (camadas `5–9`), utilizando todas as 10 instâncias simultâneas do `motorPol` no modo trapézio (`trapezio = 1`).
-   - De forma complementar, `desenhar_coracao3d` utiliza 7 camadas simultâneas (`0–3` para faces e `4–6` para laterais).
-   - Resultado: Com o divisor `clkP4` (`25 MHz`) e o estágio registrador de polígonos em `motorVideoTop`, todos os 10 quadriláteros foram rasterizados simultaneamente a ~60 FPS sem cintilações ou falhas de preenchimento, validando o funcionamento do buffer duplo `polBuf → pol` e da prioridade `0 → 9`.
-
-3. Validação de Alternância de Camadas e Modo Trapézio (Registros Fotográficos):
-   - Os testes de sobreposição com `TGLAY` (`111`) e seleção de modo quadrilátero (`trapezio = 1`) comprovam a composição correta entre os três motores no *framebuffer* ping-pong:
-     - *Sprites* sobre polígonos (`layer = 0`): [toggle_layer_sprite_cima.jpg](Imagens/toggle_layer_sprite_cima.jpg)
-     - Polígonos sobre *sprites* (`layer = 1`): [toggle_layer_sprite_embaixo.jpg](Imagens/toggle_layer_sprite_embaixo.jpg)
-     - Modo trapézio ativo (`trapezio = 1`): [trapezio_ligado.jpg](Imagens/trapezio_ligado.jpg)
-     - Cenas combinadas de teste: [teste1.jpg](Imagens/teste1.jpg), [teste2.jpg](Imagens/teste2.jpg) e [teste3.jpg](Imagens/teste3.jpg).
     
 # Conclusão
 
